@@ -8,8 +8,10 @@ and friends so the heavy lifting can later move to the Rust core untouched.
 from __future__ import annotations
 
 import os
+import queue
 import threading
 import time
+from pathlib import Path
 from tkinter import filedialog
 
 import customtkinter as ctk
@@ -43,6 +45,8 @@ class AnimaLeanApp(ctk.CTk):
         self._result: list[str] = []
         self._after_ids: set[str] = set()
         self._last_size_text = "0 B"
+        self._inbox: queue.Queue = queue.Queue()
+        self._inbox_job: str | None = None
 
         self.vars = {
             "frame_size": ctk.IntVar(value=128),
@@ -57,6 +61,7 @@ class AnimaLeanApp(ctk.CTk):
         self._build()
         self._bind_shortcuts()
         self._restore_settings()
+        self._inbox_job = self.after(60, self._drain_inbox)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build(self) -> None:
@@ -80,12 +85,34 @@ class AnimaLeanApp(ctk.CTk):
         left = ctk.CTkFrame(body)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         left.grid_columnconfigure(0, weight=1)
-        left.grid_rowconfigure(2, weight=1)
-        ctk.CTkLabel(left, text="Очередь", font=ctk.CTkFont(size=15, weight="bold")).grid(row=0, column=0, sticky="w", padx=12, pady=(10, 2))
-        self.queue_label = ctk.CTkLabel(left, text="Файлов: 0", anchor="w")
-        self.queue_label.grid(row=1, column=0, sticky="ew", padx=12)
-        self.queue_scroll = ctk.CTkScrollableFrame(left, label_text="")
-        self.queue_scroll.grid(row=2, column=0, sticky="nsew", padx=10, pady=(4, 10))
+        left.grid_rowconfigure(0, weight=1)
+
+        left_tabs = ctk.CTkTabview(left)
+        left_tabs.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
+        queue_tab = left_tabs.add("Очередь")
+        queue_tab.grid_columnconfigure(0, weight=1)
+        queue_tab.grid_rowconfigure(1, weight=1)
+        self.queue_label = ctk.CTkLabel(queue_tab, text="Файлов: 0", anchor="w")
+        self.queue_label.grid(row=0, column=0, sticky="ew", padx=6)
+        self.queue_scroll = ctk.CTkScrollableFrame(queue_tab, label_text="")
+        self.queue_scroll.grid(row=1, column=0, sticky="nsew", padx=2, pady=(4, 4))
+        self.queue_scroll.grid_columnconfigure(0, weight=1)
+
+        preview_tab = left_tabs.add("Превью")
+        preview_tab.grid_columnconfigure(0, weight=1)
+        preview_tab.grid_rowconfigure(0, weight=1)
+        from .preview import PreviewPanel
+
+        self.preview = PreviewPanel(preview_tab)
+        self.preview.grid(row=0, column=0, sticky="nsew")
+
+        log_tab = left_tabs.add("Логи")
+        log_tab.grid_columnconfigure(0, weight=1)
+        log_tab.grid_rowconfigure(0, weight=1)
+        from .logs import LogPanel
+
+        self.log_view = LogPanel(log_tab)
+        self.log_view.grid(row=0, column=0, sticky="nsew")
 
         right = ctk.CTkFrame(body)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
@@ -235,9 +262,28 @@ class AnimaLeanApp(ctk.CTk):
         except AnimaLeanError as exc:
             self.profile = None
             self.profile_label.configure(text=f"Не удалось прочитать файл: {exc}")
+            self._log("error", f"Профиль: {exc}")
             return
+        size = os.path.getsize(item.path) if os.path.exists(item.path) else 0
         self.profile_label.configure(text=f"{item.display_name}\n{self.profile.describe()}")
+        self.preview.set_properties(self.profile, item.path, size)
+        self._load_preview(item.path)
         self._update_compatibility(item.target)
+        self._log("info", f"Выбран {item.display_name}")
+
+    def _load_preview(self, path: str) -> None:
+        def worker() -> None:
+            from .preview import load_thumbnail
+
+            thumb = load_thumbnail(path)
+            self._call(self.preview.set_image, thumb)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_result(self, produced: list[str]) -> None:
+        image_output = next((p for p in produced if Path(p).suffix.lower() in {".png", ".webp", ".gif", ".jpg", ".jpeg", ".bmp"}), None)
+        if image_output:
+            self._load_preview(image_output)
 
     def _update_compatibility(self, target: str) -> None:
         if self.profile is None:
@@ -288,18 +334,43 @@ class AnimaLeanApp(ctk.CTk):
         produced: list[str] = []
         errors: list[str] = []
         for index, item in enumerate(items, start=1):
-            self._post(self.status_label.configure, text=f"[{index}/{len(items)}] {item.display_name}")
+            self._call(self._set_status, f"[{index}/{len(items)}] {item.display_name}")
             directory = os.path.join(output, item.relative_subdir) if item.relative_subdir else output
             try:
                 result = convert_file(item.path, settings, output_dir=directory, target=target, name=name if len(items) == 1 else None)
                 produced.extend(result.outputs)
             except (AnimaLeanError, OSError) as exc:
                 errors.append(f"{item.display_name}: {exc}")
+                self._call(self._log, "error", f"{item.display_name}: {exc}")
         elapsed = time.perf_counter() - started
-        self._post(self._finished, produced, errors, elapsed)
+        self._call(self._finished, produced, errors, elapsed)
 
-    def _post(self, callback, **kwargs) -> None:
-        self.after(0, lambda: callback(**kwargs))
+    def _post(self, callback, *args, **kwargs) -> None:
+        """Thread-safe: hand ``callback`` to the Tk loop from any thread."""
+        self._inbox.put((callback, args, kwargs))
+
+    _call = _post
+
+    def _drain_inbox(self) -> None:
+        try:
+            while True:
+                callback, args, kwargs = self._inbox.get_nowait()
+                try:
+                    callback(*args, **kwargs)
+                except Exception as exc:  # noqa: BLE001 - one bad callback must not kill the loop
+                    if hasattr(self, "log_view"):
+                        self.log_view.error(f"UI callback failed: {exc}")
+        except queue.Empty:
+            pass
+        self._inbox_job = self.after(60, self._drain_inbox)
+
+    def _set_status(self, text: str) -> None:
+        self.status_label.configure(text=text)
+
+    def _log(self, level: str, message: str) -> None:
+        from .logs import append_log
+
+        append_log(self.log_view, level, message)
 
     def _finished(self, produced: list[str], errors: list[str], elapsed: float) -> None:
         self.busy = False
@@ -317,6 +388,7 @@ class AnimaLeanApp(ctk.CTk):
         else:
             self.status_label.configure(text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}{savings}")
         self._last_size_text = human_size(total)
+        self._show_result(produced)
 
     def export_zip(self) -> None:
         if not self._result:
@@ -351,5 +423,10 @@ class AnimaLeanApp(ctk.CTk):
 
     def _on_close(self) -> None:
         self._cancel_pending()
+        if self._inbox_job is not None:
+            try:
+                self.after_cancel(self._inbox_job)
+            except ValueError:
+                pass
         self.store.save({key: var.get() for key, var in self.vars.items()})
         self.destroy()

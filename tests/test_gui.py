@@ -6,6 +6,7 @@ These run only when a display is available; CI skips them on bare containers.
 from __future__ import annotations
 
 import os
+import time
 
 import pytest
 
@@ -16,6 +17,7 @@ if not os.environ.get("DISPLAY") and os.name != "nt":
     pytest.skip("no display available", allow_module_level=True)
 
 from animalens.ui.app import AnimaLeanApp  # noqa: E402
+from animalens.ui.preview import load_thumbnail  # noqa: E402
 
 
 @pytest.fixture
@@ -28,7 +30,15 @@ def app():
         pytest.skip(f"no display available: {exc}")
     instance.update_idletasks()
     yield instance
-    instance.destroy()
+    instance._on_close()
+
+
+def _pump(window, predicate, timeout=20.0):
+    deadline = time.time() + timeout
+    while not predicate() and time.time() < deadline:
+        window.update()
+        time.sleep(0.02)
+    return predicate()
 
 
 def test_window_builds(app):
@@ -53,3 +63,25 @@ def test_settings_collected_with_sane_defaults(app):
     settings = app._collect_settings()
     assert 16 <= settings.frame_size <= 512
     assert settings.delay_ms >= 10
+
+
+def test_conversion_completes_without_thread_errors(app, tiny_video, tmp_path):
+    app._enqueue([tiny_video], base=None)
+    app.select_index(0)
+    app.vars["output"].set(str(tmp_path))
+    app.target_menu.set("gif")
+    app.start_conversion()
+    assert _pump(app, lambda: not app.busy)
+    assert app._result, "conversion produced no files"
+    assert all(os.path.exists(path) for path in app._result)
+
+
+def test_preview_thumbnail_is_small(tiny_video):
+    image = load_thumbnail(tiny_video)
+    assert image is not None
+    assert max(image.size) <= 260
+
+
+def test_log_panel_records_entries(app):
+    app._log("info", "hello from test")
+    assert "hello from test" in app.log_view.text.get("1.0", "end")
