@@ -19,7 +19,7 @@ def main() -> int:
     if missing:
         _report_missing(missing)
         return 1
-    from animalens.__main__ import run
+    from animalens.gui_entry import run
 
     return run()
 
