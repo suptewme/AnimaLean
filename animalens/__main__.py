@@ -1,23 +1,4 @@
-"""Entry point for the AnimaLean desktop application."""
-
-from __future__ import annotations
-
-import sys
-
-import customtkinter as ctk
-
-
-def run() -> int:
-    ctk.set_appearance_mode("dark")
-    ctk.set_default_color_theme("dark-blue")
-    try:
-        from .ui.app import AnimaLeanApp
-    except ImportError as exc:
-        print(f"AnimaLean failed to start: missing dependency ({exc})", file=sys.stderr)
-        return 1
-    AnimaLeanApp().mainloop()
-    return 0
-
+from animalens.cli import main
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    raise SystemExit(main())
