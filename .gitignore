@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Rust
+target/
+rust/target/
+*.pyd
+*.so
+
+# Build artefacts
+build/
+dist/
+*.spec.bak
+*.onefile
+*.exe
+
+# Test / tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local settings and output
+settings.json
+сжатые/
+output/
+tests/_fixtures/
+*.log
