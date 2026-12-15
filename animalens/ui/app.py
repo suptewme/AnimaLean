@@ -17,6 +17,7 @@ import customtkinter as ctk
 from .. import __version__
 from ..batch import QueueItem
 from ..batch.archive import build_zip
+from ..config import SettingsStore
 from ..domain import AnimaLeanError, ExportSettings, MediaProfile
 from ..domain.catalogue import TARGET_FORMATS
 from ..engine import convert_file, profile_of
@@ -52,8 +53,11 @@ class AnimaLeanApp(ctk.CTk):
             "name": ctk.StringVar(value="animation"),
             "target": ctk.StringVar(value="tgs"),
         }
+        self.store = SettingsStore()
         self._build()
         self._bind_shortcuts()
+        self._restore_settings()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build(self) -> None:
         self.grid_columnconfigure(0, weight=1)
@@ -333,3 +337,19 @@ class AnimaLeanApp(ctk.CTk):
             self.status_label.configure(text="Папка вывода ещё не создана")
             return
         open_in_file_manager(folder)
+
+    def _restore_settings(self) -> None:
+        saved = self.store.load()
+        for key in ("frame_size", "max_frames", "delay", "quality", "output", "name", "target"):
+            if key in saved and saved[key] is not None:
+                try:
+                    self.vars[key].set(saved[key])
+                except (ValueError, TypeError):
+                    continue
+        self.target_menu.set(self.vars["target"].get())
+        self.quality_widget.set(self.vars["quality"].get())
+
+    def _on_close(self) -> None:
+        self._cancel_pending()
+        self.store.save({key: var.get() for key, var in self.vars.items()})
+        self.destroy()
