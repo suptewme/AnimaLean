@@ -92,3 +92,50 @@ def suggest_compression(preset: PlatformPreset, size_bytes: int) -> ExportSettin
         if size_bytes * (candidate.max_frames / max(1, settings.max_frames)) <= preset.max_bytes:
             return candidate
     return attempts[-1]
+
+
+@dataclass(frozen=True, slots=True)
+class StickerCheck:
+    ok: bool
+    reasons: tuple[str, ...]
+    gzip_bytes: int
+    width: int
+    height: int
+
+
+def validate_tgs(path: str, preset: PlatformPreset | None = None) -> StickerCheck:
+    """Verify that a ``.tgs`` file satisfies the hard Telegram limits.
+
+    The check inspects the embedded gzip payload (not the raw file size) and
+    reports every violated constraint instead of failing on the first one, so
+    the GUI can tell the user everything that is wrong at once.
+    """
+    preset = preset or get_preset("telegram_tgs")
+    import gzip
+    import json
+    import os
+
+
+    reasons: list[str] = []
+    gzip_bytes = os.path.getsize(path) if os.path.exists(path) else 0
+    width = height = 0
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+        payload = gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
+        document = json.loads(payload)
+        width = int(document.get("w", 0))
+        height = int(document.get("h", 0))
+    except (OSError, ValueError, gzip.BadGzipFile) as exc:
+        reasons.append(f"file is not a readable TGS document ({exc})")
+
+    if width and (width > preset.max_width or height > preset.max_height):
+        reasons.append(f"canvas {width}x{height} exceeds {preset.max_width}x{preset.max_height}")
+    if not width:
+        reasons.append("missing canvas size")
+
+    compressed = len(gzip.compress(payload, compresslevel=9)) if not reasons else gzip_bytes
+    if compressed > preset.max_bytes:
+        reasons.append(f"gzip size {compressed} bytes exceeds {preset.max_bytes} bytes")
+
+    return StickerCheck(not reasons, tuple(reasons), compressed, width, height)
