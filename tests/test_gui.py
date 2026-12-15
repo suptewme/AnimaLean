@@ -9,17 +9,22 @@ import os
 
 import pytest
 
-tk = pytest.importorskip("customtkinter")
+customtkinter = pytest.importorskip("customtkinter")
 pytest.importorskip("cv2")
+
+if not os.environ.get("DISPLAY") and os.name != "nt":
+    pytest.skip("no display available", allow_module_level=True)
 
 from animalens.ui.app import AnimaLeanApp  # noqa: E402
 
 
 @pytest.fixture
 def app():
+    import tkinter
+
     try:
         instance = AnimaLeanApp()
-    except tk.TclError as exc:  # pragma: no cover - no display
+    except tkinter.TclError as exc:  # pragma: no cover - no display
         pytest.skip(f"no display available: {exc}")
     instance.update_idletasks()
     yield instance
