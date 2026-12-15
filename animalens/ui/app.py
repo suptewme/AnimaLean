@@ -16,6 +16,7 @@ import customtkinter as ctk
 
 from .. import __version__
 from ..batch import QueueItem
+from ..batch.archive import build_zip
 from ..domain import AnimaLeanError, ExportSettings, MediaProfile
 from ..domain.catalogue import TARGET_FORMATS
 from ..engine import convert_file, profile_of
@@ -66,7 +67,6 @@ class AnimaLeanApp(ctk.CTk):
         ctk.CTkButton(header, text="Добавить папку", command=self.add_folder).grid(row=0, column=2, padx=4)
         ctk.CTkButton(header, text="Очистить", command=self.clear_queue).grid(row=0, column=3, padx=4)
         ctk.CTkButton(header, text="Обзор", command=self.pick_output).grid(row=0, column=4, padx=(4, 16))
-
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.grid(row=1, column=0, sticky="nsew", padx=12, pady=8)
         body.grid_columnconfigure(0, weight=1)
@@ -121,7 +121,8 @@ class AnimaLeanApp(ctk.CTk):
         actions.grid_columnconfigure(0, weight=1)
         self.run_btn = ctk.CTkButton(actions, text="Конвертировать", height=44, command=self.start_conversion)
         self.run_btn.grid(row=0, column=0, sticky="ew")
-        ctk.CTkButton(actions, text="Открыть папку", width=140, command=self.reveal_output).grid(row=0, column=1, padx=(8, 0))
+        ctk.CTkButton(actions, text="ZIP", width=90, command=self.export_zip).grid(row=0, column=1, padx=(8, 0))
+        ctk.CTkButton(actions, text="Открыть папку", width=140, command=self.reveal_output).grid(row=0, column=2, padx=(8, 0))
 
         self.status_label = ctk.CTkLabel(self, text="Готов", anchor="w")
         self.status_label.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 10))
@@ -301,11 +302,30 @@ class AnimaLeanApp(ctk.CTk):
         self._result = produced
         self.run_btn.configure(state="normal", text="Конвертировать")
         total = sum(os.path.getsize(p) for p in produced if os.path.exists(p))
-        self._last_size_text = human_size(total)
+        source_bytes = sum(os.path.getsize(item.path) for item in self.queue if os.path.exists(item.path))
+        savings = ""
+        if source_bytes and total:
+            change = (1 - total / source_bytes) * 100
+            sign = "-" if change >= 0 else "+"
+            savings = f" ({sign}{abs(change):.0f}%)"
         if errors:
             self.status_label.configure(text=f"Готово с ошибками: {len(errors)}. {errors[0]}")
         else:
-            self.status_label.configure(text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}")
+            self.status_label.configure(text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}{savings}")
+        self._last_size_text = human_size(total)
+
+    def export_zip(self) -> None:
+        if not self._result:
+            self.status_label.configure(text="Нечего упаковывать — сначала конвертируйте")
+            return
+        folder = self.vars["output"].get()
+        archive_path = os.path.join(folder, "animalens-bundle.zip")
+        try:
+            build_zip(self._result, archive_path, base_dir=folder)
+        except OSError as exc:
+            self.status_label.configure(text=f"Не удалось создать архив: {exc}")
+            return
+        self.status_label.configure(text=f"Архив создан: {human_size(os.path.getsize(archive_path))}")
 
     def reveal_output(self) -> None:
         folder = self.vars["output"].get()
