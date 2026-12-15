@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from ..domain.spritesheet import GridLayout, optimal_grid, validate_grid
+from ..domain.spritesheet import GridLayout, validate_grid
 
 MAX_SHEET_PIXELS = 16384 * 16384
 
@@ -45,15 +45,30 @@ def _resize_tile(frame: np.ndarray, width: int, height: int) -> np.ndarray:
 
 def save_sheet(frames: list[np.ndarray], path: str, layout: GridLayout, *, palette_size: int | None = None) -> str:
     sheet = build_sheet(frames, layout)
-    image = Image.fromarray(cv2.cvtColor(sheet, cv2.COLOR_BGRA2RGBA), "RGBA")
+    rgba = cv2.cvtColor(sheet, cv2.COLOR_BGRA2RGBA)
+    image = Image.fromarray(rgba, "RGBA")
     if palette_size:
         image = image.quantize(colors=palette_size, method=Image.Quantize.FASTOCTREE)
     image.save(path, optimize=True, compress_level=9)
     return path
 
 
+def quantise_rgb_buffer(rgb: np.ndarray, colours: int) -> tuple[np.ndarray, np.ndarray]:
+    """Quantise an HxWx3 RGB array, using the native kernel when available."""
+    from .. import accel
+
+    contiguous = np.ascontiguousarray(rgb[..., :3], dtype=np.uint8)
+    result = accel.quantise_rgb(contiguous.tobytes(), colours)
+    indices = np.frombuffer(result.indices, np.uint8).reshape(contiguous.shape[:2])
+    palette = np.frombuffer(result.palette, np.uint8).reshape(-1, 3)
+    return indices, palette
+
+
 def sheet_for(frames: list[np.ndarray], tile_w: int, tile_h: int) -> GridLayout:
-    return optimal_grid(len(frames), tile_w, tile_h)
+    from .. import accel
+
+    columns, rows = accel.optimal_grid(len(frames), tile_w, tile_h)
+    return validate_grid(columns, rows, len(frames), tile_w, tile_h)
 
 
 def manual_sheet(frames: list[np.ndarray], columns: int, rows: int, tile_w: int, tile_h: int) -> GridLayout:

@@ -1,0 +1,22 @@
+[package]
+name = "animalens_core"
+version = "0.1.0"
+edition = "2021"
+description = "Native hot paths for AnimaLean: sprite packing, palette quantisation and content hashing."
+license = "MIT"
+
+[lib]
+name = "animalens_core"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["extension-module", "abi3-py311"] }
+rayon = "1.10"
+blake3 = "1.5"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
+opt-level = 3

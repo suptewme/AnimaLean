@@ -16,6 +16,17 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build native kernel
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rust/animalens_core/Cargo.toml
+          ext=pyd; [ "${{ runner.os }}" = "Linux" ] && ext=so
+          cp rust/animalens_core/target/release/libanimalens_core.$ext animalens/animalens_core.$ext 2>/dev/null || \
+          cp rust/animalens_core/target/release/animalens_core.dll animalens/animalens_core.pyd
       - run: python -m pip install -e ".[dev]"
       - run: python -m ruff check animalens tests
-      - run: python -m pytest -q
+      - name: Tests with native kernel
+        env:
+          ANIMALENS_REQUIRE_NATIVE: "1"
+        run: python -m pytest -q

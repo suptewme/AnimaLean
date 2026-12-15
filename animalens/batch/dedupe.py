@@ -10,7 +10,12 @@ from ..domain import AnimaLeanError
 CHUNK = 1 << 20
 
 
-def hash_file(path: str, algorithm: str = "sha256") -> str:
+def hash_file(path: str, algorithm: str = "blake3") -> str:
+    """Hash a file's content; ``blake3`` uses the native kernel when present."""
+    if algorithm in {"blake3", "auto"}:
+        from .. import accel
+
+        return accel.content_hash(path)
     try:
         digest = hashlib.new(algorithm)
     except ValueError as exc:
