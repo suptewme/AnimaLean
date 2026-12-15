@@ -1,40 +1,47 @@
-import sys
-import os
+"""First-party packaging entry point.
 
-try:
-    import customtkinter
-    import cv2
-    import PIL
-    import imageio
-except ImportError as e:
-    # Если библиотеки нет, пытаемся вывести ошибку в консоль
-    print(f"Ошибка: отсутствует библиотека {e}")
-    print("Установите зависимости: pip install -r requirements.txt")
-    
-    # Если консоль скрыта флажком --windowed, выводим красивое графическое окно ошибки
+Kept tiny on purpose: it performs a lazy import so ``python main.py`` shows a
+clear error dialog instead of a traceback when a dependency is missing.
+"""
+
+from __future__ import annotations
+
+import sys
+
+
+def main() -> int:
+    missing = []
+    for module in ("customtkinter", "cv2", "PIL", "numpy"):
+        try:
+            __import__(module)
+        except ImportError:
+            missing.append(module)
+    if missing:
+        _report_missing(missing)
+        return 1
+    from animalens.__main__ import run
+
+    return run()
+
+
+def _report_missing(missing: list[str]) -> None:
+    message = (
+        "AnimaLean cannot start because these packages are missing:\n\n"
+        + "\n".join(f"  • {name}" for name in missing)
+        + "\n\nInstall them with:  python -m pip install -r requirements.txt"
+    )
+    print(message, file=sys.stderr)
     try:
         import tkinter as tk
         from tkinter import messagebox
+
         root = tk.Tk()
         root.withdraw()
-        messagebox.showerror(
-            "Ошибка запуска AnimaLens", 
-            f"Отсутствует необходимая библиотека: {e}\n\nПожалуйста, установите зависимости из файла requirements.txt."
-        )
-    except:
+        messagebox.showerror("AnimaLean", message)
+        root.destroy()
+    except Exception:  # noqa: BLE001 - no display available, console output stands
         pass
-        
-    # Безопасный вызов input() только если есть доступный стандартный ввод
-    if sys.stdin and not sys.stdin.closed and sys.stdin.readable():
-        try:
-            input("Нажмите Enter для выхода...")
-        except:
-            pass
-            
-    sys.exit(1)
 
-from gui import JSONPackApp
 
 if __name__ == "__main__":
-    app = JSONPackApp()
-    app.mainloop()
+    raise SystemExit(main())

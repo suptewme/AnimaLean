@@ -1,0 +1,315 @@
+"""AnimaLean desktop window (CustomTkinter).
+
+The GUI is deliberately thin: it owns widgets and event wiring only. All
+decoding, conversion and file handling is delegated to :mod:`animalens.engine`
+and friends so the heavy lifting can later move to the Rust core untouched.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from tkinter import filedialog
+
+import customtkinter as ctk
+
+from .. import __version__
+from ..batch import QueueItem
+from ..domain import AnimaLeanError, ExportSettings, MediaProfile
+from ..domain.catalogue import TARGET_FORMATS
+from ..engine import convert_file, profile_of
+from .utils import human_size, open_in_file_manager, safe_filename
+
+PREVIEW_FRAME_INTERVAL = 40
+SETTINGS_KEY = "animalens.settings"
+
+FORMAT_SUFFIX = {key: key.upper() for key in TARGET_FORMATS}
+
+
+class AnimaLeanApp(ctk.CTk):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title(f"AnimaLean {__version__}")
+        self.geometry("1024x900")
+        self.minsize(860, 720)
+
+        self.queue: list[QueueItem] = []
+        self.selected: QueueItem | None = None
+        self.profile: MediaProfile | None = None
+        self.busy = False
+        self._result: list[str] = []
+        self._after_ids: set[str] = set()
+        self._last_size_text = "0 B"
+
+        self.vars = {
+            "frame_size": ctk.IntVar(value=128),
+            "max_frames": ctk.IntVar(value=20),
+            "delay": ctk.IntVar(value=50),
+            "quality": ctk.StringVar(value="minimal"),
+            "output": ctk.StringVar(value=os.path.join(os.getcwd(), "output")),
+            "name": ctk.StringVar(value="animation"),
+            "target": ctk.StringVar(value="tgs"),
+        }
+        self._build()
+        self._bind_shortcuts()
+
+    def _build(self) -> None:
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+
+        header = ctk.CTkFrame(self, corner_radius=0)
+        header.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 0))
+        header.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(header, text="AnimaLean", font=ctk.CTkFont(size=22, weight="bold")).grid(row=0, column=0, padx=16, pady=8, sticky="w")
+        ctk.CTkButton(header, text="Добавить файлы", command=self.add_files).grid(row=0, column=1, padx=4)
+        ctk.CTkButton(header, text="Добавить папку", command=self.add_folder).grid(row=0, column=2, padx=4)
+        ctk.CTkButton(header, text="Очистить", command=self.clear_queue).grid(row=0, column=3, padx=4)
+        ctk.CTkButton(header, text="Обзор", command=self.pick_output).grid(row=0, column=4, padx=(4, 16))
+
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.grid(row=1, column=0, sticky="nsew", padx=12, pady=8)
+        body.grid_columnconfigure(0, weight=1)
+        body.grid_columnconfigure(1, weight=1)
+        body.grid_rowconfigure(0, weight=1)
+
+        left = ctk.CTkFrame(body)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        left.grid_columnconfigure(0, weight=1)
+        left.grid_rowconfigure(2, weight=1)
+        ctk.CTkLabel(left, text="Очередь", font=ctk.CTkFont(size=15, weight="bold")).grid(row=0, column=0, sticky="w", padx=12, pady=(10, 2))
+        self.queue_label = ctk.CTkLabel(left, text="Файлов: 0", anchor="w")
+        self.queue_label.grid(row=1, column=0, sticky="ew", padx=12)
+        self.queue_scroll = ctk.CTkScrollableFrame(left, label_text="")
+        self.queue_scroll.grid(row=2, column=0, sticky="nsew", padx=10, pady=(4, 10))
+
+        right = ctk.CTkFrame(body)
+        right.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        right.grid_columnconfigure(1, weight=1)
+
+        self._add_slider(right, 0, "Размер кадра", "frame_size", 16, 512)
+        self._add_slider(right, 1, "Кадров", "max_frames", 4, 120)
+        self._add_slider(right, 2, "Задержка, мс", "delay", 10, 300)
+
+        ctk.CTkLabel(right, text="Качество").grid(row=3, column=0, sticky="w", padx=(12, 8), pady=6)
+        quality = ctk.CTkSegmentedButton(right, values=["minimal", "balanced", "high"], command=lambda _v: self._refresh_settings())
+        quality.set("minimal")
+        quality.grid(row=3, column=1, sticky="ew", padx=8, pady=6)
+        self.quality_widget = quality
+
+        ctk.CTkLabel(right, text="Формат").grid(row=4, column=0, sticky="w", padx=(12, 8), pady=6)
+        self.target_menu = ctk.CTkOptionMenu(right, values=sorted(TARGET_FORMATS), command=lambda _v: self._refresh_settings())
+        self.target_menu.set("tgs")
+        self.target_menu.grid(row=4, column=1, sticky="ew", padx=8, pady=6)
+
+        ctk.CTkLabel(right, text="Имя").grid(row=5, column=0, sticky="w", padx=(12, 8), pady=6)
+        self.name_entry = ctk.CTkEntry(right, textvariable=self.vars["name"])
+        self.name_entry.grid(row=5, column=1, sticky="ew", padx=8, pady=6)
+
+        ctk.CTkLabel(right, text="Папка вывода").grid(row=6, column=0, sticky="w", padx=(12, 8), pady=6)
+        self.output_entry = ctk.CTkEntry(right, textvariable=self.vars["output"])
+        self.output_entry.grid(row=6, column=1, sticky="ew", padx=8, pady=6)
+
+        self.profile_label = ctk.CTkLabel(right, text="Файл не выбран", anchor="w", justify="left")
+        self.profile_label.grid(row=7, column=0, columnspan=2, sticky="ew", padx=12, pady=(12, 4))
+
+        self.compat_label = ctk.CTkLabel(right, text="", anchor="w", justify="left", wraplength=380)
+        self.compat_label.grid(row=8, column=0, columnspan=2, sticky="ew", padx=12)
+
+        actions = ctk.CTkFrame(right, fg_color="transparent")
+        actions.grid(row=9, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
+        actions.grid_columnconfigure(0, weight=1)
+        self.run_btn = ctk.CTkButton(actions, text="Конвертировать", height=44, command=self.start_conversion)
+        self.run_btn.grid(row=0, column=0, sticky="ew")
+        ctk.CTkButton(actions, text="Открыть папку", width=140, command=self.reveal_output).grid(row=0, column=1, padx=(8, 0))
+
+        self.status_label = ctk.CTkLabel(self, text="Готов", anchor="w")
+        self.status_label.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 10))
+
+    def _add_slider(self, parent, row, label, key, start, end) -> None:
+        ctk.CTkLabel(parent, text=label).grid(row=row, column=0, sticky="w", padx=(12, 8), pady=6)
+        value = ctk.CTkLabel(parent, text=str(self.vars[key].get()), width=48)
+        value.grid(row=row, column=2, sticky="e", padx=(0, 12))
+        slider = ctk.CTkSlider(
+            parent,
+            from_=start,
+            to=end,
+            command=lambda v, k=key: (self.vars[k].set(int(v)), value.configure(text=str(int(v)))),
+        )
+        slider.set(self.vars[key].get())
+        slider.grid(row=row, column=1, sticky="ew", padx=8, pady=6)
+
+    def _bind_shortcuts(self) -> None:
+        self.bind("<Control-o>", lambda _e: self.add_files())
+        self.bind("<Delete>", lambda _e: self.remove_selected())
+
+    def _track(self, delay_ms: int, callback) -> None:
+        holder: dict[str, str] = {}
+
+        def wrapper() -> None:
+            self._after_ids.discard(str(holder.get("id")))
+            callback()
+
+        holder["id"] = self.after(delay_ms, wrapper)
+        self._after_ids.add(str(holder["id"]))
+
+    def _cancel_pending(self) -> None:
+        for ident in list(self._after_ids):
+            try:
+                self.after_cancel(ident)
+            except ValueError:
+                pass
+        self._after_ids.clear()
+
+    def add_files(self) -> None:
+        paths = filedialog.askopenfilenames(title="Добавить видео, GIF или изображения")
+        self._enqueue(paths, base=None)
+
+    def add_folder(self) -> None:
+        folder = filedialog.askdirectory(title="Добавить папку")
+        if not folder:
+            return
+        found = []
+        for root, _dirs, files in os.walk(folder):
+            for name in files:
+                found.append(os.path.join(root, name))
+        self._enqueue(found, base=folder)
+
+    def _enqueue(self, paths, base: str | None) -> None:
+        added = 0
+        for path in paths:
+            rel = os.path.relpath(os.path.dirname(path), base) if base else ""
+            if any(item.path == path for item in self.queue):
+                continue
+            self.queue.append(QueueItem(path=path, relative_subdir="" if rel == "." else rel))
+            added += 1
+        self._render_queue()
+        self.status_label.configure(text=f"Добавлено файлов: {added}")
+
+    def clear_queue(self) -> None:
+        self.queue.clear()
+        self.selected = None
+        self.profile = None
+        self._render_queue()
+        self.profile_label.configure(text="Файл не выбран")
+        self.compat_label.configure(text="")
+        self.status_label.configure(text="Очередь очищена")
+
+    def remove_selected(self) -> None:
+        if self.selected is None:
+            return
+        self.queue = [item for item in self.queue if item is not self.selected]
+        self.selected = None
+        self._render_queue()
+
+    def _render_queue(self) -> None:
+        for child in self.queue_scroll.winfo_children():
+            child.destroy()
+        self.queue_label.configure(text=f"Файлов: {len(self.queue)}")
+        for index, item in enumerate(self.queue):
+            button = ctk.CTkButton(
+                self.queue_scroll,
+                text=os.path.basename(item.path),
+                anchor="w",
+                fg_color="#2b2b2b",
+                command=lambda i=index: self.select_index(i),
+            )
+            button.grid(row=index, column=0, sticky="ew", padx=4, pady=2)
+        self.queue_scroll.grid_columnconfigure(0, weight=1)
+
+    def select_index(self, index: int) -> None:
+        if not 0 <= index < len(self.queue):
+            return
+        item = self.queue[index]
+        self.selected = item
+        self.vars["name"].set(os.path.splitext(item.display_name)[0])
+        self.vars["target"].set(item.target)
+        self.target_menu.set(item.target)
+        try:
+            self.profile = profile_of(item.path)
+        except AnimaLeanError as exc:
+            self.profile = None
+            self.profile_label.configure(text=f"Не удалось прочитать файл: {exc}")
+            return
+        self.profile_label.configure(text=f"{item.display_name}\n{self.profile.describe()}")
+        self._update_compatibility(item.target)
+
+    def _update_compatibility(self, target: str) -> None:
+        if self.profile is None:
+            self.compat_label.configure(text="")
+            return
+        from ..domain.matrix import evaluate
+
+        result = evaluate(self.profile, target)
+        if result.ok:
+            self.compat_label.configure(text="✓ Формат поддерживается", text_color="#6dcf7a")
+        else:
+            self.compat_label.configure(text="✕ " + "; ".join(result.reasons), text_color="#d97070")
+
+    def _refresh_settings(self) -> None:
+        self.vars["quality"].set(self.quality_widget.get())
+        self._update_compatibility(self.target_menu.get())
+
+    def _collect_settings(self) -> ExportSettings:
+        return ExportSettings(
+            frame_size=max(16, int(self.vars["frame_size"].get())),
+            max_frames=max(1, int(self.vars["max_frames"].get())),
+            delay_ms=max(10, int(self.vars["delay"].get())),
+            quality=self.vars["quality"].get(),
+        )
+
+    def pick_output(self) -> None:
+        folder = filedialog.askdirectory(title="Папка вывода")
+        if folder:
+            self.vars["output"].set(folder)
+
+    def start_conversion(self) -> None:
+        if self.busy:
+            return
+        if not self.queue:
+            self.status_label.configure(text="Сначала добавьте файлы")
+            return
+        self.busy = True
+        self.run_btn.configure(state="disabled", text="Конвертация…")
+        settings = self._collect_settings()
+        target = self.target_menu.get()
+        name = safe_filename(self.vars["name"].get())
+        output = self.vars["output"].get()
+        items = list(self.queue)
+        threading.Thread(target=self._work, args=(items, settings, target, name, output), daemon=True).start()
+
+    def _work(self, items, settings, target, name, output) -> None:
+        started = time.perf_counter()
+        produced: list[str] = []
+        errors: list[str] = []
+        for index, item in enumerate(items, start=1):
+            self._post(self.status_label.configure, text=f"[{index}/{len(items)}] {item.display_name}")
+            directory = os.path.join(output, item.relative_subdir) if item.relative_subdir else output
+            try:
+                result = convert_file(item.path, settings, output_dir=directory, target=target, name=name if len(items) == 1 else None)
+                produced.extend(result.outputs)
+            except (AnimaLeanError, OSError) as exc:
+                errors.append(f"{item.display_name}: {exc}")
+        elapsed = time.perf_counter() - started
+        self._post(self._finished, produced, errors, elapsed)
+
+    def _post(self, callback, **kwargs) -> None:
+        self.after(0, lambda: callback(**kwargs))
+
+    def _finished(self, produced: list[str], errors: list[str], elapsed: float) -> None:
+        self.busy = False
+        self._result = produced
+        self.run_btn.configure(state="normal", text="Конвертировать")
+        total = sum(os.path.getsize(p) for p in produced if os.path.exists(p))
+        self._last_size_text = human_size(total)
+        if errors:
+            self.status_label.configure(text=f"Готово с ошибками: {len(errors)}. {errors[0]}")
+        else:
+            self.status_label.configure(text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}")
+
+    def reveal_output(self) -> None:
+        folder = self.vars["output"].get()
+        if not os.path.isdir(folder):
+            self.status_label.configure(text="Папка вывода ещё не создана")
+            return
+        open_in_file_manager(folder)
