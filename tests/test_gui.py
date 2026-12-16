@@ -170,6 +170,57 @@ def test_enable_dnd_reports_result_in_log(app, monkeypatch):
     assert "tkinterdnd2" in app.log_view.text.get("1.0", "end")
 
 
+def test_filmstrip_loads_and_clamps_span(app, tiny_video):
+    app._enqueue([tiny_video], base=None)
+    app.select_index(0)
+    assert _pump(app, lambda: app.filmstrip.total > 0)
+    total = app.filmstrip.total
+    app.filmstrip.set_span(1, total)
+    assert app.filmstrip.span[0] == 1
+    app.filmstrip.set_span(total + 5, total + 9)
+    start, end = app.filmstrip.span
+    assert start < end
+
+
+def test_trim_span_is_passed_to_settings(app):
+    app._sync_trim(1, 4)
+    assert app.vars["trim_start"].get() == 1
+    assert app.vars["trim_end"].get() == 4
+
+
+def test_fit_menu_changes_settings(app):
+    app._on_fit_change("cover")
+    settings = app._collect_settings()
+    assert settings.fit.value == "cover"
+
+
+def test_auto_crop_logs_an_outcome(app, tiny_video):
+    app._enqueue([tiny_video], base=None)
+    app.select_index(0)
+    assert _pump(app, lambda: app.filmstrip.total > 0)
+    app._auto_crop()
+    texts = []
+    for _ in range(400):
+        app.update()
+        time.sleep(0.02)
+        texts = app.log_view.text.get("1.0", "end")
+        if "Рамка" in texts or "нечего" in texts:
+            break
+    assert "Рамка" in texts or "нечего" in texts
+
+
+def test_frame_to_image_accepts_gray_and_bgr():
+    import numpy as np
+
+    from animalens.ui.preview import frame_to_image
+
+    gray = frame_to_image(np.zeros((10, 8), dtype=np.uint8))
+    colour = frame_to_image(np.zeros((4, 6, 3), dtype=np.uint8))
+    assert gray.mode == colour.mode == "RGBA"
+    assert gray.size == (8, 10)
+    assert colour.size == (6, 4)
+
+
 def test_conversion_completes_without_thread_errors(app, tiny_video, tmp_path):
     app._enqueue([tiny_video], base=None)
     app.select_index(0)

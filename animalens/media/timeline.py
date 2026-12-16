@@ -43,8 +43,10 @@ def content_box(frames: list[np.ndarray], threshold: int = 1) -> tuple[int, int,
     for frame in frames:
         if frame.ndim == 2:
             alpha = frame
-        else:
+        elif frame.shape[2] == 4:
             alpha = frame[:, :, 3]
+        else:
+            alpha = np.full(frame.shape[:2], 255, dtype=np.uint8)
         if threshold > 1:
             alpha = np.where(alpha >= threshold, 255, 0).astype(np.uint8)
         rgba = np.zeros((height, width, 4), dtype=np.uint8)

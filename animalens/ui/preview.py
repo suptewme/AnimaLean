@@ -41,6 +41,50 @@ def load_thumbnail(path: str, size: tuple[int, int] = (260, 180)) -> Image.Image
     return image
 
 
+def frame_to_image(frame) -> Image.Image:
+    """Convert a decoded BGRA/BGR frame into a PIL image."""
+    import cv2
+    import numpy as np
+
+    if frame.ndim == 2:
+        frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGRA)
+    rgba = cv2.cvtColor(frame, cv2.COLOR_BGRA2RGBA) if frame.shape[2] == 4 else cv2.cvtColor(frame, cv2.COLOR_BGR2RGBA)
+    return Image.fromarray(np.ascontiguousarray(rgba), "RGBA")
+
+
+def load_filmstrip(path: str, limit: int = 24, size: tuple[int, int] = (56, 56)) -> list[Image.Image]:
+    """Evenly spaced thumbnails across the whole clip."""
+    from ..media.frames import decode_frames
+
+    try:
+        decoded = decode_frames(path, max_frames=max(limit, 1))
+    except Exception:  # noqa: BLE001 - a broken file should not crash the UI
+        return []
+    images: list[Image.Image] = []
+    for frame in decoded.frames[:limit]:
+        try:
+            images.append(frame_to_image(frame))
+        except Exception:  # noqa: BLE001 - skip odd frame layouts
+            continue
+    return images
+
+
+def load_frame_at(path: str, index: int, size: tuple[int, int] = (260, 180)) -> Image.Image | None:
+    """Thumbnail of frame ``index``; falls back to the first frame."""
+    from ..media.frames import decode_frames
+
+    try:
+        decoded = decode_frames(path, max_frames=max(index + 1, 1))
+    except Exception:  # noqa: BLE001
+        return None
+    if decoded.empty:
+        return None
+    frame = decoded.frames[min(index, len(decoded.frames) - 1)]
+    image = frame_to_image(frame)
+    image.thumbnail(size, Image.Resampling.LANCZOS)
+    return image
+
+
 class PreviewPanel(ctk.CTkFrame):
     def __init__(self, master, **kwargs) -> None:
         super().__init__(master, **kwargs)

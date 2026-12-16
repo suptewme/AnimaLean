@@ -16,6 +16,7 @@ from pathlib import Path
 from tkinter import filedialog
 
 import customtkinter as ctk
+from PIL import Image
 
 from .. import __version__
 from ..batch import QueueItem
@@ -26,6 +27,7 @@ from ..domain.catalogue import TARGET_FORMATS
 from ..domain.presets import PRESETS, get_preset
 from ..engine import convert_file, profile_of
 from ..i18n import LANGUAGES, Translator
+from ..media.frames import decode_frames
 from .theme import ACCENTS, Theme, resolve_mode
 from .utils import human_size, open_in_file_manager, safe_filename
 
@@ -33,6 +35,7 @@ PREVIEW_FRAME_INTERVAL = 40
 SETTINGS_KEY = "animalens.settings"
 
 FORMAT_SUFFIX = {key: key.upper() for key in TARGET_FORMATS}
+FIT_MODES = ("contain", "cover", "stretch")
 
 
 BASE_WINDOW = ctk.CTk
@@ -69,6 +72,9 @@ class AnimaLeanApp(BASE_WINDOW):
             "theme": ctk.StringVar(value="system"),
             "accent": ctk.StringVar(value="blue"),
             "notify": ctk.StringVar(value="on"),
+            "fit": ctk.StringVar(value="contain"),
+            "trim_start": ctk.IntVar(value=0),
+            "trim_end": ctk.IntVar(value=0),
         }
         self.i18n = Translator()
         self.theme = Theme()
@@ -166,6 +172,19 @@ class AnimaLeanApp(BASE_WINDOW):
         self.preview = PreviewPanel(preview_tab)
         self.preview.grid(row=0, column=0, sticky="nsew")
 
+        frames_tab = left_tabs.add(self.t("tab.frames"))
+        frames_tab.grid_columnconfigure(0, weight=1)
+        frames_tab.grid_rowconfigure(0, weight=1)
+        from .filmstrip import Filmstrip
+
+        self.filmstrip = Filmstrip(frames_tab)
+        self.filmstrip.grid(row=0, column=0, sticky="nsew")
+        self.filmstrip.crop_text = self.t("action.crop")
+        self.filmstrip.on_crop = self._auto_crop
+        self.filmstrip.on_change = self._sync_trim
+        self.filmstrip.crop_btn.configure(text=self.t("action.crop"))
+        self.tabs = left_tabs
+
         log_tab = left_tabs.add(self.t("tab.logs"))
         log_tab.grid_columnconfigure(0, weight=1)
         log_tab.grid_rowconfigure(0, weight=1)
@@ -205,14 +224,19 @@ class AnimaLeanApp(BASE_WINDOW):
         self.output_entry = ctk.CTkEntry(right, textvariable=self.vars["output"])
         self.output_entry.grid(row=6, column=1, sticky="ew", padx=8, pady=6)
 
+        ctk.CTkLabel(right, text=self.t("field.fit")).grid(row=7, column=0, sticky="w", padx=(12, 8), pady=6)
+        self.fit_menu = ctk.CTkOptionMenu(right, values=list(FIT_MODES), command=self._on_fit_change)
+        self.fit_menu.set("contain")
+        self.fit_menu.grid(row=7, column=1, sticky="ew", padx=8, pady=6)
+
         self.profile_label = ctk.CTkLabel(right, text=self.t("status.no_file"), anchor="w", justify="left")
-        self.profile_label.grid(row=7, column=0, columnspan=2, sticky="ew", padx=12, pady=(12, 4))
+        self.profile_label.grid(row=8, column=0, columnspan=2, sticky="ew", padx=12, pady=(12, 4))
 
         self.compat_label = ctk.CTkLabel(right, text="", anchor="w", justify="left", wraplength=380)
-        self.compat_label.grid(row=8, column=0, columnspan=2, sticky="ew", padx=12)
+        self.compat_label.grid(row=9, column=0, columnspan=2, sticky="ew", padx=12)
 
         actions = ctk.CTkFrame(right, fg_color="transparent")
-        actions.grid(row=9, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
+        actions.grid(row=10, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
         actions.grid_columnconfigure(0, weight=1)
         self.run_btn = ctk.CTkButton(actions, text=self.t("action.convert"), height=44, command=self.start_conversion)
         self.run_btn.grid(row=0, column=0, sticky="ew")
@@ -379,6 +403,38 @@ class AnimaLeanApp(BASE_WINDOW):
 
             thumb = load_thumbnail(path)
             self._call(self.preview.set_image, thumb)
+            from .preview import load_filmstrip
+
+            frames = load_filmstrip(path, limit=24)
+            self._call(self._apply_filmstrip, frames)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apply_filmstrip(self, frames) -> None:
+        self.filmstrip.load(frames, on_seek=self._on_frame_seek)
+
+    def _show_crop(self, frame, box) -> None:
+        from .preview import frame_to_image
+
+        image = frame_to_image(frame)
+        image.thumbnail((260, 180), Image.Resampling.LANCZOS)
+        self.preview.set_image(image)
+        self._log(
+            "info",
+            self.t("crop.done", left=box[0], top=box[1], right=box[2], bottom=box[3]),
+        )
+
+    def _on_frame_seek(self, index: int) -> None:
+        if self.selected is None:
+            return
+        path = self.selected.path
+
+        def worker() -> None:
+            from .preview import load_frame_at
+
+            image = load_frame_at(path, index)
+            if image is not None:
+                self._call(self.preview.set_image, image)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -411,7 +467,49 @@ class AnimaLeanApp(BASE_WINDOW):
             max_frames=max(1, int(self.vars["max_frames"].get())),
             delay_ms=max(10, int(self.vars["delay"].get())),
             quality=self.vars["quality"].get(),
+            fit=self.vars["fit"].get(),
         )
+
+    def _on_fit_change(self, mode: str) -> None:
+        self.vars["fit"].set(mode)
+        self._refresh_preview_after_trim()
+
+    def _refresh_preview_after_trim(self) -> None:
+        if self.selected is not None:
+            self._reload_preview()
+
+    def _sync_trim(self, start: int, end: int) -> None:
+        self.vars["trim_start"].set(start)
+        self.vars["trim_end"].set(end)
+        self._refresh_preview_after_trim()
+
+    def _auto_crop(self) -> None:
+        from ..media.timeline import content_box, crop_frames, square_crop
+
+        if self.selected is None:
+            return
+        path = self.selected.path
+        limit = min(64, int(self.vars["max_frames"].get()))
+        start, end = self.filmstrip.span
+
+        def worker() -> None:
+            try:
+                decoded = decode_frames(path, max_frames=limit)
+            except AnimaLeanError as exc:
+                self._call(self._log, "error", str(exc))
+                return
+            frames = decoded.frames[start:end]
+            if not frames:
+                return
+            height, width = frames[0].shape[:2]
+            box = square_crop(content_box(frames), width, height)
+            if box == (0, 0, width, height):
+                self._call(self._log, "info", self.t("crop.nothing"))
+                return
+            cropped = crop_frames(frames, box)
+            self._call(self._show_crop, cropped[0], box)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def pick_output(self) -> None:
         folder = filedialog.askdirectory(title=self.t("field.output"))
@@ -582,11 +680,15 @@ class AnimaLeanApp(BASE_WINDOW):
             "accent": "blue",
             "language": "ru",
             "notify": "on",
+            "fit": "contain",
+            "trim_start": 0,
+            "trim_end": 0,
         }
         for key, value in defaults.items():
             self.vars[key].set(value)
         self.quality_widget.set("minimal")
         self.target_menu.set("tgs")
+        self.fit_menu.set("contain")
         self.i18n.set_language("ru")
         self._refresh_slider_labels()
         self._apply_theme()
@@ -607,6 +709,9 @@ class AnimaLeanApp(BASE_WINDOW):
             "theme",
             "accent",
             "notify",
+            "fit",
+            "trim_start",
+            "trim_end",
         ):
             if key in saved and saved[key] is not None:
                 try:
@@ -615,6 +720,7 @@ class AnimaLeanApp(BASE_WINDOW):
                     continue
         self.target_menu.set(self.vars["target"].get())
         self.quality_widget.set(self.vars["quality"].get())
+        self.fit_menu.set(self.vars["fit"].get())
         self.i18n.set_language(self.vars["language"].get())
         self.language_widget.set(self.vars["language"].get())
         self.theme_widget.set(self.vars["theme"].get())

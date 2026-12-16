@@ -20,6 +20,7 @@ _STRINGS: dict[str, dict[str, str]] = {
     "tab.queue": {"ru": "Очередь", "en": "Queue"},
     "tab.preview": {"ru": "Превью", "en": "Preview"},
     "tab.logs": {"ru": "Логи", "en": "Logs"},
+    "tab.frames": {"ru": "Кадры", "en": "Frames"},
     "field.frame_size": {"ru": "Размер кадра", "en": "Frame size"},
     "field.frames": {"ru": "Кадров", "en": "Frames"},
     "field.delay": {"ru": "Задержка, мс", "en": "Delay, ms"},
@@ -85,6 +86,13 @@ _STRINGS: dict[str, dict[str, str]] = {
     "status.zip_done": {"ru": "Архив создан: {size}", "en": "Archive created: {size}"},
     "status.no_output": {"ru": "Папка вывода ещё не создана", "en": "The output folder does not exist yet"},
     "field.notify": {"ru": "Звук", "en": "Sound"},
+    "field.fit": {"ru": "Вписывание", "en": "Fit"},
+    "action.crop": {"ru": "Кадрировать по содержимому", "en": "Crop to content"},
+    "crop.done": {
+        "ru": "Рамка: {left},{top} — {right},{bottom}",
+        "en": "Crop box: {left},{top} — {right},{bottom}",
+    },
+    "crop.nothing": {"ru": "Кадрировать нечего: прозрачный фон", "en": "Nothing to crop: transparent frame"},
     "dnd.unavailable": {
         "ru": "Перетаскивание недоступно: установите tkinterdnd2",
         "en": "Drag and drop is unavailable: install tkinterdnd2",
