@@ -133,6 +133,91 @@ def _nearest(palette: list[tuple[int, int, int]], colour: tuple[int, int, int]) 
     return best
 
 
+def _py_resize_rgba(rgba: bytes, width: int, height: int, out_width: int, out_height: int) -> bytes:
+    if width <= 0 or height <= 0 or out_width <= 0 or out_height <= 0:
+        raise ValueError("image dimensions must be positive")
+    if len(rgba) != width * height * 4:
+        raise ValueError(f"expected {width * height * 4} bytes for RGBA data, got {len(rgba)}")
+    x_map = [(x * width // out_width) for x in range(out_width)]
+    out = bytearray(out_width * out_height * 4)
+    for y in range(out_height):
+        source_y = min(y * height // out_height, height - 1)
+        source_row = source_y * width * 4
+        row_start = y * out_width * 4
+        for x, source_x in enumerate(x_map):
+            src = source_row + source_x * 4
+            dst = row_start + x * 4
+            out[dst : dst + 4] = rgba[src : src + 4]
+    return bytes(out)
+
+
+def resize_rgba(rgba: bytes, width: int, height: int, out_width: int, out_height: int) -> bytes:
+    """Nearest-neighbour resize of a flat RGBA buffer."""
+    if _core is not None and hasattr(_core, "resize_rgba"):
+        return bytes(_core.resize_rgba(rgba, width, height, out_width, out_height))
+    return _py_resize_rgba(rgba, width, height, out_width, out_height)
+
+
+def montage_rgba(
+    frames: list[bytes], frame_width: int, frame_height: int, columns: int, rows: int
+) -> tuple[bytes, int, int]:
+    """Place equally sized RGBA frames into a ``columns x rows`` transparent canvas."""
+    if columns <= 0 or rows <= 0:
+        raise ValueError("grid must be non-empty")
+    if not frames:
+        raise ValueError("no frames supplied")
+    if _core is not None and hasattr(_core, "montage_rgba"):
+        data, canvas_width, canvas_height = _core.montage_rgba(frames, frame_width, frame_height, columns, rows)
+        return bytes(data), int(canvas_width), int(canvas_height)
+    stride = frame_width * 4
+    canvas_width = frame_width * columns
+    canvas_height = frame_height * rows
+    canvas = bytearray(canvas_width * canvas_height * 4)
+    for index, frame in enumerate(frames[: columns * rows]):
+        if len(frame) != frame_width * frame_height * 4:
+            raise ValueError("frame size does not match the declared dimensions")
+        column, row = index % columns, index // columns
+        for line in range(frame_height):
+            src = line * stride
+            dst_y = row * frame_height + line
+            dst = (dst_y * canvas_width + column * frame_width) * 4
+            canvas[dst : dst + stride] = frame[src : src + stride]
+    return bytes(canvas), canvas_width, canvas_height
+
+
+def alpha_bounds(frames: list[bytes], width: int, height: int) -> tuple[int, int, int, int]:
+    """Union bounding box of visible pixels across ``frames`` (exclusive maxima)."""
+    if width <= 0 or height <= 0:
+        raise ValueError("image dimensions must be positive")
+    if not frames:
+        return (0, 0, 0, 0)
+    if _core is not None and hasattr(_core, "alpha_bounds"):
+        return tuple(int(v) for v in _core.alpha_bounds(frames, width, height))  # type: ignore[return-value]
+    min_x, min_y, max_x, max_y = width, height, 0, 0
+    for frame in frames:
+        if len(frame) != width * height * 4:
+            raise ValueError(f"expected {width * height * 4} bytes, got {len(frame)}")
+        alphas = frame[3::4]
+        for y in range(height):
+            row_start = y * width
+            row = alphas[row_start : row_start + width]
+            if not any(row):
+                continue
+            left = next(x for x, value in enumerate(row) if value)
+            right = left
+            for x in range(width - 1, left - 1, -1):
+                if row[x]:
+                    right = x + 1
+                    break
+            min_x = min(min_x, left)
+            max_x = max(max_x, right)
+            min_y = min(min_y, y)
+            max_y = max(max_y, y + 1)
+    if max_x <= min_x or max_y <= min_y:
+        return (0, 0, 0, 0)
+    return (min_x, min_y, max_x, max_y)
+
+
 def engine_info() -> dict[str, Any]:
     return {
         "native": USING_NATIVE,

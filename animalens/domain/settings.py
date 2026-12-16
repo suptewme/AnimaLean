@@ -18,6 +18,14 @@ class Quality(StrEnum):
         return {"minimal": 64, "balanced": 128, "high": 256}[self.value]
 
 
+class Fit(StrEnum):
+    """How a decoded frame is placed inside the square output cell."""
+
+    CONTAIN = "contain"
+    COVER = "cover"
+    STRETCH = "stretch"
+
+
 @dataclass(slots=True)
 class ExportSettings:
     """Immutable-ish bundle of parameters for one conversion job."""
@@ -31,6 +39,7 @@ class ExportSettings:
     preserve_audio: bool = False
     palette_size: int | None = None
     seed: int | None = None
+    fit: Fit = Fit.CONTAIN
 
     def __post_init__(self) -> None:
         if isinstance(self.quality, str):
@@ -38,6 +47,11 @@ class ExportSettings:
                 self.quality = Quality(self.quality)
             except ValueError as exc:
                 raise AnimaLeanError(f"Unknown quality level: {self.quality!r}") from exc
+        if isinstance(self.fit, str):
+            try:
+                self.fit = Fit(self.fit)
+            except ValueError as exc:
+                raise AnimaLeanError(f"Unknown fit mode: {self.fit!r}") from exc
         self.validate()
 
     def validate(self) -> None:
@@ -73,6 +87,7 @@ class ExportSettings:
             "preserve_audio": self.preserve_audio,
             "palette_size": self.palette_size,
             "seed": self.seed,
+            "fit": self.fit,
         }
         data.update(changes)
         return ExportSettings(**data)  # type: ignore[arg-type]
@@ -88,6 +103,7 @@ class ExportSettings:
             "preserve_audio": self.preserve_audio,
             "palette_size": self.palette_size,
             "seed": self.seed,
+            "fit": self.fit.value,
         }
 
     @classmethod

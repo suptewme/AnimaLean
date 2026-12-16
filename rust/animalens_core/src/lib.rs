@@ -4,8 +4,10 @@
 //! quantisation and hashing live here and release the GIL while working.
 
 mod hash;
+mod image;
 mod palette;
 mod sprite;
+mod trim;
 
 use pyo3::prelude::*;
 
@@ -17,5 +19,8 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(sprite::optimal_grid, module)?)?;
     module.add_function(wrap_pyfunction!(sprite::pack_offsets, module)?)?;
     module.add_function(wrap_pyfunction!(palette::quantise_rows, module)?)?;
+    module.add_function(wrap_pyfunction!(image::resize_rgba, module)?)?;
+    module.add_function(wrap_pyfunction!(image::montage_rgba, module)?)?;
+    module.add_function(wrap_pyfunction!(trim::alpha_bounds, module)?)?;
     Ok(())
 }

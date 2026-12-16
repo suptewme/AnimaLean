@@ -21,7 +21,7 @@ from ..formats import (
     write_lottie,
 )
 from ..media.frames import Frames, decode_frames
-from ..media.processing import letterbox, normalise_fps
+from ..media.processing import fit_frame, normalise_fps
 
 SUPPORTED_TARGETS = frozenset(
     {"tgs", "lottie", "spritesheet", "css", "android", "ios", "react", "webp", "json_base64", "gif", "apng", "mp4"}
@@ -80,8 +80,8 @@ def convert_file(
 
         raise DecodeError(f"no frames decoded from {source}")
 
-    frames = [letterbox(frame, settings.frame_size, settings.frame_size) for frame in decoded.frames]
-    delay = settings.delay_ms
+    frames, delay = _timed_frames(decoded, settings)
+    frames = [fit_frame(frame, settings.frame_size, settings.frame_size, settings.fit.value) for frame in frames]
     layout = sheet_for(frames, settings.frame_size, settings.frame_size)
     meta = AnimationMeta(
         name=name,
