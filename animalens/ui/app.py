@@ -94,10 +94,10 @@ class AnimaLeanApp(ctk.CTk):
         ctk.CTkLabel(header, text="AnimaLean", font=ctk.CTkFont(size=22, weight="bold")).grid(
             row=0, column=0, padx=16, pady=8, sticky="w"
         )
-        ctk.CTkButton(header, text="Добавить файлы", command=self.add_files).grid(row=0, column=1, padx=4)
-        ctk.CTkButton(header, text="Добавить папку", command=self.add_folder).grid(row=0, column=2, padx=4)
-        ctk.CTkButton(header, text="Очистить", command=self.clear_queue).grid(row=0, column=3, padx=4)
-        ctk.CTkButton(header, text="Обзор", command=self.pick_output).grid(row=0, column=4, padx=4)
+        ctk.CTkButton(header, text=self.t("menu.add_files"), command=self.add_files).grid(row=0, column=1, padx=4)
+        ctk.CTkButton(header, text=self.t("menu.add_folder"), command=self.add_folder).grid(row=0, column=2, padx=4)
+        ctk.CTkButton(header, text=self.t("menu.clear"), command=self.clear_queue).grid(row=0, column=3, padx=4)
+        ctk.CTkButton(header, text=self.t("menu.browse"), command=self.pick_output).grid(row=0, column=4, padx=4)
         ctk.CTkOptionMenu(
             header,
             values=["dark", "light", "system"],
@@ -123,7 +123,7 @@ class AnimaLeanApp(ctk.CTk):
 
         left_tabs = ctk.CTkTabview(left)
         left_tabs.grid(row=0, column=0, sticky="nsew", padx=6, pady=6)
-        queue_tab = left_tabs.add("Очередь")
+        queue_tab = left_tabs.add(self.t("tab.queue"))
         queue_tab.grid_columnconfigure(0, weight=1)
         queue_tab.grid_rowconfigure(1, weight=1)
         self.queue_label = ctk.CTkLabel(queue_tab, text="Файлов: 0", anchor="w")
@@ -132,7 +132,7 @@ class AnimaLeanApp(ctk.CTk):
         self.queue_scroll.grid(row=1, column=0, sticky="nsew", padx=2, pady=(4, 4))
         self.queue_scroll.grid_columnconfigure(0, weight=1)
 
-        preview_tab = left_tabs.add("Превью")
+        preview_tab = left_tabs.add(self.t("tab.preview"))
         preview_tab.grid_columnconfigure(0, weight=1)
         preview_tab.grid_rowconfigure(0, weight=1)
         from .preview import PreviewPanel
@@ -140,7 +140,7 @@ class AnimaLeanApp(ctk.CTk):
         self.preview = PreviewPanel(preview_tab)
         self.preview.grid(row=0, column=0, sticky="nsew")
 
-        log_tab = left_tabs.add("Логи")
+        log_tab = left_tabs.add(self.t("tab.logs"))
         log_tab.grid_columnconfigure(0, weight=1)
         log_tab.grid_rowconfigure(0, weight=1)
         from .logs import LogPanel
@@ -152,11 +152,11 @@ class AnimaLeanApp(ctk.CTk):
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
         right.grid_columnconfigure(1, weight=1)
 
-        self._add_slider(right, 0, "Размер кадра", "frame_size", 16, 512)
-        self._add_slider(right, 1, "Кадров", "max_frames", 4, 120)
-        self._add_slider(right, 2, "Задержка, мс", "delay", 10, 300)
+        self._add_slider(right, 0, self.t("field.frame_size"), "frame_size", 16, 512)
+        self._add_slider(right, 1, self.t("field.frames"), "max_frames", 4, 120)
+        self._add_slider(right, 2, self.t("field.delay"), "delay", 10, 300)
 
-        ctk.CTkLabel(right, text="Качество").grid(row=3, column=0, sticky="w", padx=(12, 8), pady=6)
+        ctk.CTkLabel(right, text=self.t("field.quality")).grid(row=3, column=0, sticky="w", padx=(12, 8), pady=6)
         quality = ctk.CTkSegmentedButton(
             right, values=["minimal", "balanced", "high"], command=lambda _v: self._refresh_settings()
         )
@@ -164,18 +164,18 @@ class AnimaLeanApp(ctk.CTk):
         quality.grid(row=3, column=1, sticky="ew", padx=8, pady=6)
         self.quality_widget = quality
 
-        ctk.CTkLabel(right, text="Формат").grid(row=4, column=0, sticky="w", padx=(12, 8), pady=6)
+        ctk.CTkLabel(right, text=self.t("field.format")).grid(row=4, column=0, sticky="w", padx=(12, 8), pady=6)
         self.target_menu = ctk.CTkOptionMenu(
             right, values=sorted(TARGET_FORMATS), command=lambda _v: self._refresh_settings()
         )
         self.target_menu.set("tgs")
         self.target_menu.grid(row=4, column=1, sticky="ew", padx=8, pady=6)
 
-        ctk.CTkLabel(right, text="Имя").grid(row=5, column=0, sticky="w", padx=(12, 8), pady=6)
+        ctk.CTkLabel(right, text=self.t("field.name")).grid(row=5, column=0, sticky="w", padx=(12, 8), pady=6)
         self.name_entry = ctk.CTkEntry(right, textvariable=self.vars["name"])
         self.name_entry.grid(row=5, column=1, sticky="ew", padx=8, pady=6)
 
-        ctk.CTkLabel(right, text="Папка вывода").grid(row=6, column=0, sticky="w", padx=(12, 8), pady=6)
+        ctk.CTkLabel(right, text=self.t("field.output")).grid(row=6, column=0, sticky="w", padx=(12, 8), pady=6)
         self.output_entry = ctk.CTkEntry(right, textvariable=self.vars["output"])
         self.output_entry.grid(row=6, column=1, sticky="ew", padx=8, pady=6)
 
@@ -188,10 +188,10 @@ class AnimaLeanApp(ctk.CTk):
         actions = ctk.CTkFrame(right, fg_color="transparent")
         actions.grid(row=9, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
         actions.grid_columnconfigure(0, weight=1)
-        self.run_btn = ctk.CTkButton(actions, text="Конвертировать", height=44, command=self.start_conversion)
+        self.run_btn = ctk.CTkButton(actions, text=self.t("action.convert"), height=44, command=self.start_conversion)
         self.run_btn.grid(row=0, column=0, sticky="ew")
         ctk.CTkButton(actions, text="ZIP", width=90, command=self.export_zip).grid(row=0, column=1, padx=(8, 0))
-        ctk.CTkButton(actions, text="Открыть папку", width=140, command=self.reveal_output).grid(
+        ctk.CTkButton(actions, text=self.t("action.open_folder"), width=140, command=self.reveal_output).grid(
             row=0, column=2, padx=(8, 0)
         )
 
@@ -363,7 +363,7 @@ class AnimaLeanApp(ctk.CTk):
             self.status_label.configure(text="Сначала добавьте файлы")
             return
         self.busy = True
-        self.run_btn.configure(state="disabled", text="Конвертация…")
+        self.run_btn.configure(state="disabled", text=self.t("action.converting"))
         settings = self._collect_settings()
         target = self.target_menu.get()
         name = safe_filename(self.vars["name"].get())
@@ -419,7 +419,7 @@ class AnimaLeanApp(ctk.CTk):
     def _finished(self, produced: list[str], errors: list[str], elapsed: float) -> None:
         self.busy = False
         self._result = produced
-        self.run_btn.configure(state="normal", text="Конвертировать")
+        self.run_btn.configure(state="normal", text=self.t("action.convert"))
         total = sum(os.path.getsize(p) for p in produced if os.path.exists(p))
         source_bytes = sum(os.path.getsize(item.path) for item in self.queue if os.path.exists(item.path))
         savings = ""

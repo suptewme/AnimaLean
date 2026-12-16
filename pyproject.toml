@@ -18,6 +18,25 @@ dependencies = [
 full = ["imageio>=2.34", "imageio-ffmpeg>=0.5"]
 dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.5"]
 
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = [
+    "animalens",
+    "animalens.domain",
+    "animalens.media",
+    "animalens.exports",
+    "animalens.formats",
+    "animalens.engine",
+    "animalens.batch",
+    "animalens.ui",
+]
+
+[tool.setuptools.package-data]
+animalens = ["animalens_core*.pyd", "animalens_core*.so"]
+
 [project.scripts]
 animalens = "animalens.gui_entry:run"
 animalens-cli = "animalens.cli:main"
