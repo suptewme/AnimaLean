@@ -39,6 +39,9 @@ def _build_parser() -> argparse.ArgumentParser:
     duplicates = sub.add_parser("duplicates", help="Find files with identical content")
     duplicates.add_argument("inputs", nargs="+", type=Path)
 
+    info = sub.add_parser("info", help="Show version and the active processing engine")
+    info.add_argument("--json", action="store_true")
+
     return parser
 
 
@@ -109,10 +112,29 @@ def _cmd_duplicates(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_info(args: argparse.Namespace) -> int:
+    from . import __version__ as package_version
+    from . import accel
+
+    engine = accel.engine_info()
+    payload = {"version": package_version, "engine": engine["backend"], "native_version": engine["version"]}
+    if args.json:
+        print(json.dumps(payload))
+    else:
+        _say(f"AnimaLean {payload['version']}")
+        _say(f"engine : {payload['engine']}" + (f" (core {payload['native_version']})" if engine["native"] else ""))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
-    handlers = {"convert": _cmd_convert, "check": _cmd_check, "duplicates": _cmd_duplicates}
+    handlers = {
+        "convert": _cmd_convert,
+        "check": _cmd_check,
+        "duplicates": _cmd_duplicates,
+        "info": _cmd_info,
+    }
     try:
         return handlers[args.command](args)
     except KeyboardInterrupt:
