@@ -1,4 +1,4 @@
-from animalens.gui_entry import run
+from animalens.launcher import main
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    raise SystemExit(main())

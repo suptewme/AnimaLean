@@ -1,6 +1,6 @@
 [project]
 name = "animalens"
-version = "1.3.0"
+version = "1.4.0"
 description = "Convert videos, GIFs and images into lightweight animated assets for messengers, games and the web."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,6 +12,7 @@ dependencies = [
     "Pillow>=10.4",
     "numpy>=1.26",
     "psutil>=5.9",
+    "tkinterdnd2>=0.4",
 ]
 
 [project.optional-dependencies]
@@ -38,7 +39,7 @@ packages = [
 animalens = ["animalens_core*.pyd", "animalens_core*.so"]
 
 [project.scripts]
-animalens = "animalens.gui_entry:run"
+animalens = "animalens.launcher:main"
 animalens-cli = "animalens.cli:main"
 
 [tool.ruff]

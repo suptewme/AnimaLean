@@ -48,9 +48,15 @@ pip install -e .
 ## Run
 
 ```bash
-python -m animalens          # desktop window
-python main.py               # same, with a friendly missing-dependency dialog
+python -m animalens                 # desktop window
+python -m animalens clip1.mp4 dir/  # open files right away
+python -m animalens --no-dnd        # disable the drag and drop hook
+python main.py                      # same launcher, with a friendly error dialog
 ```
+
+Files can be dragged onto the window from Explorer. The frames tab shows a
+filmstrip with start/end sliders and a button that crops the clip to its
+visible content.
 
 ## Command line
 
