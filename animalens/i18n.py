@@ -85,6 +85,11 @@ _STRINGS: dict[str, dict[str, str]] = {
     "status.zip_done": {"ru": "Архив создан: {size}", "en": "Archive created: {size}"},
     "status.no_output": {"ru": "Папка вывода ещё не создана", "en": "The output folder does not exist yet"},
     "field.notify": {"ru": "Звук", "en": "Sound"},
+    "dnd.unavailable": {
+        "ru": "Перетаскивание недоступно: установите tkinterdnd2",
+        "en": "Drag and drop is unavailable: install tkinterdnd2",
+    },
+    "dnd.ready": {"ru": "Перетаскивание файлов включено", "en": "Drag and drop is enabled"},
     "update.offline": {"ru": "Обновления: нет связи с GitHub", "en": "Updates: no connection to GitHub"},
     "update.latest": {
         "ru": "Обновления: у вас последняя версия ({version})",

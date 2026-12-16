@@ -35,8 +35,11 @@ SETTINGS_KEY = "animalens.settings"
 FORMAT_SUFFIX = {key: key.upper() for key in TARGET_FORMATS}
 
 
-class AnimaLeanApp(ctk.CTk):
-    def __init__(self) -> None:
+BASE_WINDOW = ctk.CTk
+
+
+class AnimaLeanApp(BASE_WINDOW):
+    def __init__(self, enable_dnd: bool = False, initial: list[str] | None = None) -> None:
         super().__init__()
         self.title(f"AnimaLean {__version__}")
         self.geometry("1024x900")
@@ -77,6 +80,10 @@ class AnimaLeanApp(ctk.CTk):
         self._inbox_job = self.after(60, self._drain_inbox)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._update_job = self.after(1500, self._check_updates)
+        if enable_dnd:
+            self.enable_dnd()
+        if initial:
+            self._accept_external(initial)
 
     def t(self, key: str, **kwargs: object) -> str:
         return self.i18n(key, **kwargs)
@@ -274,15 +281,33 @@ class AnimaLeanApp(ctk.CTk):
         paths = filedialog.askopenfilenames(title=self.t("dialog.add_files"))
         self._enqueue(paths, base=None)
 
-    def add_folder(self) -> None:
-        folder = filedialog.askdirectory(title=self.t("menu.add_folder"))
-        if not folder:
-            return
+    def enable_dnd(self) -> bool:
+        from .dnd import register
+
+        ok = register(self, self._accept_external)
+        self._log("info", self.t("dnd.ready" if ok else "dnd.unavailable"))
+        return ok
+
+    def _accept_external(self, paths: list[str]) -> None:
+        files = [path for path in paths if os.path.isfile(path)]
+        folders = [path for path in paths if os.path.isdir(path)]
+        if files:
+            self._enqueue(sorted(files), base=None)
+        for folder in folders:
+            self._enqueue_folder(folder)
+
+    def _enqueue_folder(self, folder: str) -> None:
         found = []
         for root, _dirs, files in os.walk(folder):
             for name in files:
                 found.append(os.path.join(root, name))
         self._enqueue(found, base=folder)
+
+    def add_folder(self) -> None:
+        folder = filedialog.askdirectory(title=self.t("menu.add_folder"))
+        if not folder:
+            return
+        self._enqueue_folder(folder)
 
     def _enqueue(self, paths, base: str | None) -> None:
         added = 0
@@ -627,6 +652,10 @@ class AnimaLeanApp(ctk.CTk):
         self.update_bar.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 12))
 
     def _on_close(self) -> None:
+        try:
+            self.store.save({key: var.get() for key, var in self.vars.items()})
+        except Exception:  # noqa: BLE001 - closing must never raise
+            pass
         self._cancel_pending()
         if self._inbox_job is not None:
             try:
@@ -637,5 +666,7 @@ class AnimaLeanApp(ctk.CTk):
             self.after_cancel(self._update_job)
         except (ValueError, AttributeError):
             pass
-        self.store.save({key: var.get() for key, var in self.vars.items()})
-        self.destroy()
+        try:
+            self.destroy()
+        except Exception:  # noqa: BLE001 - the interpreter may already be gone
+            pass

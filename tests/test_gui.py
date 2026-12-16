@@ -148,6 +148,28 @@ def test_notify_toggle_round_trips(app):
     assert app.vars["notify"].get() == "on"
 
 
+def test_accept_external_adds_files_and_folders(app, tiny_video, tmp_path):
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    copy = nested / "copy.gif"
+    copy.write_bytes(b"GIF89a")
+    app.clear_queue()
+    app._accept_external([tiny_video, str(nested), str(tmp_path / "missing.png")])
+    by_name = {os.path.basename(item.path): item.relative_subdir for item in app.queue}
+    assert sorted(by_name) == ["copy.gif", "tiny.avi"]
+
+
+def test_enable_dnd_reports_result_in_log(app, monkeypatch):
+    from animalens.ui import dnd
+
+    monkeypatch.setattr(dnd, "register", lambda root, handler: True)
+    assert app.enable_dnd() is True
+    assert "Перетаскивание файлов включено" in app.log_view.text.get("1.0", "end")
+    monkeypatch.setattr(dnd, "register", lambda root, handler: False)
+    assert app.enable_dnd() is False
+    assert "tkinterdnd2" in app.log_view.text.get("1.0", "end")
+
+
 def test_conversion_completes_without_thread_errors(app, tiny_video, tmp_path):
     app._enqueue([tiny_video], base=None)
     app.select_index(0)
