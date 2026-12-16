@@ -116,6 +116,38 @@ def test_settings_collected_with_sane_defaults(app):
     assert settings.delay_ms >= 10
 
 
+def test_conversion_fires_completion_feedback(app, tiny_video, tmp_path, monkeypatch):
+    from animalens.ui import notify
+
+    calls = []
+    monkeypatch.setattr(notify, "play_alert", lambda enabled: calls.append(("sound", enabled)))
+    monkeypatch.setattr(notify, "flash_window", lambda window: calls.append(("flash", window)))
+
+    app._enqueue([tiny_video], base=None)
+    app.select_index(0)
+    app.vars["output"].set(str(tmp_path))
+    app.target_menu.set("gif")
+    app.start_conversion()
+    assert _pump(app, lambda: not app.busy)
+    assert ("sound", True) in calls
+    assert any(kind == "flash" for kind, _ in calls)
+
+    app.vars["notify"].set("off")
+    calls.clear()
+    app.start_conversion()
+    assert _pump(app, lambda: not app.busy)
+    assert ("sound", True) not in calls
+
+
+def test_notify_toggle_round_trips(app):
+    app.notify_widget.deselect()
+    app._on_notify_toggle()
+    assert app.vars["notify"].get() == "off"
+    app.notify_widget.select()
+    app._on_notify_toggle()
+    assert app.vars["notify"].get() == "on"
+
+
 def test_conversion_completes_without_thread_errors(app, tiny_video, tmp_path):
     app._enqueue([tiny_video], base=None)
     app.select_index(0)

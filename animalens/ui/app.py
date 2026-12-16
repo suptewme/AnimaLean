@@ -63,6 +63,7 @@ class AnimaLeanApp(ctk.CTk):
             "language": ctk.StringVar(value="ru"),
             "theme": ctk.StringVar(value="system"),
             "accent": ctk.StringVar(value="blue"),
+            "notify": ctk.StringVar(value="on"),
         }
         self.i18n = Translator()
         self.theme = Theme()
@@ -100,26 +101,30 @@ class AnimaLeanApp(ctk.CTk):
         ctk.CTkButton(header, text=self.t("menu.add_folder"), command=self.add_folder).grid(row=0, column=2, padx=4)
         ctk.CTkButton(header, text=self.t("menu.clear"), command=self.clear_queue).grid(row=0, column=3, padx=4)
         ctk.CTkButton(header, text=self.t("menu.browse"), command=self.pick_output).grid(row=0, column=4, padx=4)
-        ctk.CTkOptionMenu(
+        self.theme_widget = ctk.CTkOptionMenu(
             header,
             values=["dark", "light", "system"],
             width=90,
             command=self._on_theme_change,
-        ).grid(row=0, column=5, padx=4)
-        ctk.CTkOptionMenu(
+        )
+        self.theme_widget.grid(row=0, column=5, padx=4)
+        self.language_widget = ctk.CTkOptionMenu(
             header,
             values=list(LANGUAGES),
             width=70,
             command=self._on_language_change,
-        ).grid(row=0, column=6, padx=4)
+        )
+        self.language_widget.grid(row=0, column=6, padx=4)
         ctk.CTkOptionMenu(
             header,
             values=[self.t("preset.none")] + list(PRESETS),
             width=150,
             command=self._on_preset_change,
         ).grid(row=0, column=7, padx=4)
+        self.notify_widget = ctk.CTkSwitch(header, text=self.t("field.notify"), command=self._on_notify_toggle)
+        self.notify_widget.grid(row=0, column=8, padx=4)
         ctk.CTkButton(header, text=self.t("action.reset"), width=90, command=self._reset_all).grid(
-            row=0, column=8, padx=(4, 16)
+            row=0, column=9, padx=(4, 16)
         )
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.grid(row=1, column=0, sticky="nsew", padx=12, pady=8)
@@ -460,10 +465,11 @@ class AnimaLeanApp(ctk.CTk):
             self.status_label.configure(text=self.t("status.errors", count=len(errors), first=errors[0]))
         else:
             self.status_label.configure(
-                text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}{savings}"
+                text=self.t("status.done", seconds=elapsed, files=len(produced), size=human_size(total)) + savings
             )
         self._last_size_text = human_size(total)
         self._show_result(produced)
+        self._notify()
 
     def export_zip(self) -> None:
         if not self._result:
@@ -484,6 +490,9 @@ class AnimaLeanApp(ctk.CTk):
             self.status_label.configure(text=self.t("status.no_output"))
             return
         open_in_file_manager(folder)
+
+    def _on_notify_toggle(self) -> None:
+        self.vars["notify"].set("on" if self.notify_widget.get() else "off")
 
     def _on_theme_change(self, mode: str) -> None:
         self.vars["theme"].set(mode)
@@ -527,6 +536,13 @@ class AnimaLeanApp(ctk.CTk):
         for key, label in self._slider_labels.items():
             label.configure(text=str(self.vars[key].get()))
 
+    def _notify(self) -> None:
+        from .notify import flash_window, play_alert
+
+        if self.vars.get("notify").get() == "on":
+            play_alert(True)
+            flash_window(self)
+
     def _reset_all(self) -> None:
         defaults = {
             "frame_size": 128,
@@ -537,6 +553,7 @@ class AnimaLeanApp(ctk.CTk):
             "theme": "system",
             "accent": "blue",
             "language": "ru",
+            "notify": "on",
         }
         for key, value in defaults.items():
             self.vars[key].set(value)
@@ -561,6 +578,7 @@ class AnimaLeanApp(ctk.CTk):
             "language",
             "theme",
             "accent",
+            "notify",
         ):
             if key in saved and saved[key] is not None:
                 try:
@@ -570,6 +588,12 @@ class AnimaLeanApp(ctk.CTk):
         self.target_menu.set(self.vars["target"].get())
         self.quality_widget.set(self.vars["quality"].get())
         self.i18n.set_language(self.vars["language"].get())
+        self.language_widget.set(self.vars["language"].get())
+        self.theme_widget.set(self.vars["theme"].get())
+        if self.vars["notify"].get() == "on":
+            self.notify_widget.select()
+        else:
+            self.notify_widget.deselect()
 
     def _on_close(self) -> None:
         self._cancel_pending()

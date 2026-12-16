@@ -84,6 +84,7 @@ _STRINGS: dict[str, dict[str, str]] = {
     "status.zip_failed": {"ru": "Не удалось создать архив: {error}", "en": "Could not create the archive: {error}"},
     "status.zip_done": {"ru": "Архив создан: {size}", "en": "Archive created: {size}"},
     "status.no_output": {"ru": "Папка вывода ещё не создана", "en": "The output folder does not exist yet"},
+    "field.notify": {"ru": "Звук", "en": "Sound"},
     "status.shortcuts": {
         "ru": "Ctrl+O файлы · Ctrl+Enter старт · Ctrl+S ZIP · Ctrl+Z сброс · F5 превью",
         "en": "Ctrl+O files · Ctrl+Enter start · Ctrl+S ZIP · Ctrl+Z reset · F5 preview",
