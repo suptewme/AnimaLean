@@ -22,6 +22,7 @@ from ..batch.archive import build_zip
 from ..config import SettingsStore
 from ..domain import AnimaLeanError, ExportSettings, MediaProfile
 from ..domain.catalogue import TARGET_FORMATS
+from ..domain.presets import PRESETS, get_preset
 from ..engine import convert_file, profile_of
 from ..i18n import LANGUAGES, Translator
 from .theme import ACCENTS, Theme, resolve_mode
@@ -49,6 +50,7 @@ class AnimaLeanApp(ctk.CTk):
         self._last_size_text = "0 B"
         self._inbox: queue.Queue = queue.Queue()
         self._inbox_job: str | None = None
+        self._slider_labels: dict[str, object] = {}
 
         self.vars = {
             "frame_size": ctk.IntVar(value=128),
@@ -109,7 +111,14 @@ class AnimaLeanApp(ctk.CTk):
             values=list(LANGUAGES),
             width=70,
             command=self._on_language_change,
-        ).grid(row=0, column=6, padx=(4, 16))
+        ).grid(row=0, column=6, padx=4)
+        ctk.CTkOptionMenu(
+            header,
+            values=["—"] + list(PRESETS),
+            width=150,
+            command=self._on_preset_change,
+        ).grid(row=0, column=7, padx=4)
+        ctk.CTkButton(header, text="Reset", width=80, command=self._reset_all).grid(row=0, column=8, padx=(4, 16))
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.grid(row=1, column=0, sticky="nsew", padx=12, pady=8)
         body.grid_columnconfigure(0, weight=1)
@@ -202,6 +211,7 @@ class AnimaLeanApp(ctk.CTk):
         ctk.CTkLabel(parent, text=label).grid(row=row, column=0, sticky="w", padx=(12, 8), pady=6)
         value = ctk.CTkLabel(parent, text=str(self.vars[key].get()), width=48)
         value.grid(row=row, column=2, sticky="e", padx=(0, 12))
+        self._slider_labels.setdefault(key, value)
         slider = ctk.CTkSlider(
             parent,
             from_=start,
@@ -468,6 +478,49 @@ class AnimaLeanApp(ctk.CTk):
             self.title(label)
         except Exception:  # noqa: BLE001 - Tk refuses non-BMP titles on some builds
             self.title(f"AnimaLean {__version__}")
+
+    def _on_preset_change(self, preset_key: str) -> None:
+        if preset_key not in PRESETS:
+            return
+        preset = get_preset(preset_key)
+        settings = preset.settings
+        self.vars["frame_size"].set(settings.frame_size)
+        self.vars["max_frames"].set(settings.max_frames)
+        self.vars["delay"].set(settings.delay_ms)
+        self.vars["quality"].set(settings.quality.value)
+        self.vars["target"].set(preset.target_format)
+        self.quality_widget.set(settings.quality.value)
+        self.target_menu.set(preset.target_format)
+        self._refresh_slider_labels()
+        self._refresh_settings()
+        self._log(
+            "info", f"Пресет {preset.label}: {preset.max_width}×{preset.max_height}, ≤{human_size(preset.max_bytes)}"
+        )
+
+    def _refresh_slider_labels(self) -> None:
+        for key, label in self._slider_labels.items():
+            label.configure(text=str(self.vars[key].get()))
+
+    def _reset_all(self) -> None:
+        defaults = {
+            "frame_size": 128,
+            "max_frames": 20,
+            "delay": 50,
+            "quality": "minimal",
+            "target": "tgs",
+            "theme": "system",
+            "accent": "blue",
+            "language": "ru",
+        }
+        for key, value in defaults.items():
+            self.vars[key].set(value)
+        self.quality_widget.set("minimal")
+        self.target_menu.set("tgs")
+        self.i18n.set_language("ru")
+        self._refresh_slider_labels()
+        self._apply_theme()
+        self.status_label.configure(text=self.t("status.ready"))
+        self._log("info", "Настройки сброшены")
 
     def _restore_settings(self) -> None:
         saved = self.store.load()
