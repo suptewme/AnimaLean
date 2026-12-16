@@ -74,6 +74,16 @@ _STRINGS: dict[str, dict[str, str]] = {
     },
     "log.settings_reset": {"ru": "Настройки сброшены", "en": "Settings reset"},
     "status.read_failed": {"ru": "Не удалось прочитать файл: {error}", "en": "Could not read the file: {error}"},
+    "dialog.add_files": {"ru": "Добавить файлы", "en": "Add files"},
+    "log.profile_error": {"ru": "Профиль: {error}", "en": "Profile: {error}"},
+    "log.selected": {"ru": "Выбран {name}", "en": "Selected {name}"},
+    "status.nothing_to_zip": {
+        "ru": "Нечего упаковывать — сначала конвертируйте",
+        "en": "Nothing to pack — convert first",
+    },
+    "status.zip_failed": {"ru": "Не удалось создать архив: {error}", "en": "Could not create the archive: {error}"},
+    "status.zip_done": {"ru": "Архив создан: {size}", "en": "Archive created: {size}"},
+    "status.no_output": {"ru": "Папка вывода ещё не создана", "en": "The output folder does not exist yet"},
     "status.shortcuts": {
         "ru": "Ctrl+O файлы · Ctrl+Enter старт · Ctrl+S ZIP · Ctrl+Z сброс · F5 превью",
         "en": "Ctrl+O files · Ctrl+Enter start · Ctrl+S ZIP · Ctrl+Z reset · F5 preview",

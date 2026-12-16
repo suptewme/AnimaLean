@@ -206,7 +206,7 @@ class AnimaLeanApp(ctk.CTk):
             row=0, column=2, padx=(8, 0)
         )
 
-        self.status_label = ctk.CTkLabel(self, text="Готов", anchor="w")
+        self.status_label = ctk.CTkLabel(self, text=self.t("status.ready"), anchor="w")
         self.status_label.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 10))
 
     def _add_slider(self, parent, row, label, key, start, end) -> None:
@@ -263,11 +263,11 @@ class AnimaLeanApp(ctk.CTk):
         self._after_ids.clear()
 
     def add_files(self) -> None:
-        paths = filedialog.askopenfilenames(title="Добавить видео, GIF или изображения")
+        paths = filedialog.askopenfilenames(title=self.t("dialog.add_files"))
         self._enqueue(paths, base=None)
 
     def add_folder(self) -> None:
-        folder = filedialog.askdirectory(title="Добавить папку")
+        folder = filedialog.askdirectory(title=self.t("menu.add_folder"))
         if not folder:
             return
         found = []
@@ -331,14 +331,14 @@ class AnimaLeanApp(ctk.CTk):
         except AnimaLeanError as exc:
             self.profile = None
             self.profile_label.configure(text=self.t("status.read_failed", error=exc))
-            self._log("error", f"Профиль: {exc}")
+            self._log("error", self.t("log.profile_error", error=exc))
             return
         size = os.path.getsize(item.path) if os.path.exists(item.path) else 0
         self.profile_label.configure(text=f"{item.display_name}\n{self.profile.describe()}")
         self.preview.set_properties(self.profile, item.path, size)
         self._load_preview(item.path)
         self._update_compatibility(item.target)
-        self._log("info", f"Выбран {item.display_name}")
+        self._log("info", self.t("log.selected", name=item.display_name))
 
     def _load_preview(self, path: str) -> None:
         def worker() -> None:
@@ -364,7 +364,7 @@ class AnimaLeanApp(ctk.CTk):
 
         result = evaluate(self.profile, target)
         if result.ok:
-            self.compat_label.configure(text="✓ Формат поддерживается", text_color="#6dcf7a")
+            self.compat_label.configure(text=f"\u2713 {self.t('status.compatible')}", text_color="#6dcf7a")
         else:
             self.compat_label.configure(text="✕ " + "; ".join(result.reasons), text_color="#d97070")
 
@@ -381,7 +381,7 @@ class AnimaLeanApp(ctk.CTk):
         )
 
     def pick_output(self) -> None:
-        folder = filedialog.askdirectory(title="Папка вывода")
+        folder = filedialog.askdirectory(title=self.t("field.output"))
         if folder:
             self.vars["output"].set(folder)
 
@@ -389,7 +389,7 @@ class AnimaLeanApp(ctk.CTk):
         if self.busy:
             return
         if not self.queue:
-            self.status_label.configure(text="Сначала добавьте файлы")
+            self.status_label.configure(text=self.t("status.empty"))
             return
         self.busy = True
         self.run_btn.configure(state="disabled", text=self.t("action.converting"))
@@ -457,7 +457,7 @@ class AnimaLeanApp(ctk.CTk):
             sign = "-" if change >= 0 else "+"
             savings = f" ({sign}{abs(change):.0f}%)"
         if errors:
-            self.status_label.configure(text=f"Готово с ошибками: {len(errors)}. {errors[0]}")
+            self.status_label.configure(text=self.t("status.errors", count=len(errors), first=errors[0]))
         else:
             self.status_label.configure(
                 text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}{savings}"
@@ -467,21 +467,21 @@ class AnimaLeanApp(ctk.CTk):
 
     def export_zip(self) -> None:
         if not self._result:
-            self.status_label.configure(text="Нечего упаковывать — сначала конвертируйте")
+            self.status_label.configure(text=self.t("status.nothing_to_zip"))
             return
         folder = self.vars["output"].get()
         archive_path = os.path.join(folder, "animalens-bundle.zip")
         try:
             build_zip(self._result, archive_path, base_dir=folder)
         except OSError as exc:
-            self.status_label.configure(text=f"Не удалось создать архив: {exc}")
+            self.status_label.configure(text=self.t("status.zip_failed", error=exc))
             return
-        self.status_label.configure(text=f"Архив создан: {human_size(os.path.getsize(archive_path))}")
+        self.status_label.configure(text=self.t("status.zip_done", size=human_size(os.path.getsize(archive_path))))
 
     def reveal_output(self) -> None:
         folder = self.vars["output"].get()
         if not os.path.isdir(folder):
-            self.status_label.configure(text="Папка вывода ещё не создана")
+            self.status_label.configure(text=self.t("status.no_output"))
             return
         open_in_file_manager(folder)
 
@@ -550,7 +550,18 @@ class AnimaLeanApp(ctk.CTk):
 
     def _restore_settings(self) -> None:
         saved = self.store.load()
-        for key in ("frame_size", "max_frames", "delay", "quality", "output", "name", "target"):
+        for key in (
+            "frame_size",
+            "max_frames",
+            "delay",
+            "quality",
+            "output",
+            "name",
+            "target",
+            "language",
+            "theme",
+            "accent",
+        ):
             if key in saved and saved[key] is not None:
                 try:
                     self.vars[key].set(saved[key])
@@ -558,6 +569,7 @@ class AnimaLeanApp(ctk.CTk):
                     continue
         self.target_menu.set(self.vars["target"].get())
         self.quality_widget.set(self.vars["quality"].get())
+        self.i18n.set_language(self.vars["language"].get())
 
     def _on_close(self) -> None:
         self._cancel_pending()

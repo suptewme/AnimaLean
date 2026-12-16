@@ -21,16 +21,35 @@ from animalens.ui.preview import load_thumbnail  # noqa: E402
 
 
 @pytest.fixture
-def app():
+def app(tmp_path, monkeypatch):
     import tkinter
 
+    from animalens.config import SettingsStore
+    from animalens.ui import app as app_module
+
+    monkeypatch.setattr(app_module, "SettingsStore", lambda: SettingsStore(tmp_path / "settings.json"))
     try:
         instance = AnimaLeanApp()
     except tkinter.TclError as exc:  # pragma: no cover - no display
         pytest.skip(f"no display available: {exc}")
     instance.update_idletasks()
     yield instance
-    instance._on_close()
+    try:
+        instance._on_close()
+    except Exception:  # noqa: BLE001 - a test may have closed the window already
+        pass
+
+
+def test_language_and_theme_survive_restart(tmp_path, app):
+    app._on_language_change("en")
+    app._on_theme_change("light")
+    app._on_close()
+
+    from animalens.config import SettingsStore
+
+    saved = SettingsStore(tmp_path / "settings.json").load()
+    assert saved["language"] == "en"
+    assert saved["theme"] == "light"
 
 
 def _pump(window, predicate, timeout=20.0):
