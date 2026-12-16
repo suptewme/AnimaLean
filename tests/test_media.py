@@ -24,7 +24,7 @@ def test_sniff_webp():
 
 
 def test_sniff_json():
-    assert sniff(b"{   \"a\": 1").kind == "json"
+    assert sniff(b'{   "a": 1').kind == "json"
 
 
 def test_extract_data_uri_and_raw(tmp_path):

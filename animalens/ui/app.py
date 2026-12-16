@@ -23,6 +23,8 @@ from ..config import SettingsStore
 from ..domain import AnimaLeanError, ExportSettings, MediaProfile
 from ..domain.catalogue import TARGET_FORMATS
 from ..engine import convert_file, profile_of
+from ..i18n import LANGUAGES, Translator
+from .theme import ACCENTS, Theme, resolve_mode
 from .utils import human_size, open_in_file_manager, safe_filename
 
 PREVIEW_FRAME_INTERVAL = 40
@@ -56,13 +58,31 @@ class AnimaLeanApp(ctk.CTk):
             "output": ctk.StringVar(value=os.path.join(os.getcwd(), "output")),
             "name": ctk.StringVar(value="animation"),
             "target": ctk.StringVar(value="tgs"),
+            "language": ctk.StringVar(value="ru"),
+            "theme": ctk.StringVar(value="system"),
+            "accent": ctk.StringVar(value="blue"),
         }
+        self.i18n = Translator()
+        self.theme = Theme()
         self.store = SettingsStore()
         self._build()
         self._bind_shortcuts()
         self._restore_settings()
+        self._apply_theme()
         self._inbox_job = self.after(60, self._drain_inbox)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def t(self, key: str, **kwargs: object) -> str:
+        return self.i18n(key, **kwargs)
+
+    def _apply_theme(self) -> None:
+        mode = resolve_mode(self.vars["theme"].get())
+        ctk.set_appearance_mode(mode)
+        accent = ACCENTS.get(self.vars["accent"].get(), ACCENTS["blue"])
+        try:
+            self.run_btn.configure(fg_color=accent, hover_color=accent)
+        except (AttributeError, ValueError):
+            pass
 
     def _build(self) -> None:
         self.grid_columnconfigure(0, weight=1)
@@ -71,11 +91,25 @@ class AnimaLeanApp(ctk.CTk):
         header = ctk.CTkFrame(self, corner_radius=0)
         header.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 0))
         header.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(header, text="AnimaLean", font=ctk.CTkFont(size=22, weight="bold")).grid(row=0, column=0, padx=16, pady=8, sticky="w")
+        ctk.CTkLabel(header, text="AnimaLean", font=ctk.CTkFont(size=22, weight="bold")).grid(
+            row=0, column=0, padx=16, pady=8, sticky="w"
+        )
         ctk.CTkButton(header, text="Добавить файлы", command=self.add_files).grid(row=0, column=1, padx=4)
         ctk.CTkButton(header, text="Добавить папку", command=self.add_folder).grid(row=0, column=2, padx=4)
         ctk.CTkButton(header, text="Очистить", command=self.clear_queue).grid(row=0, column=3, padx=4)
-        ctk.CTkButton(header, text="Обзор", command=self.pick_output).grid(row=0, column=4, padx=(4, 16))
+        ctk.CTkButton(header, text="Обзор", command=self.pick_output).grid(row=0, column=4, padx=4)
+        ctk.CTkOptionMenu(
+            header,
+            values=["dark", "light", "system"],
+            width=90,
+            command=self._on_theme_change,
+        ).grid(row=0, column=5, padx=4)
+        ctk.CTkOptionMenu(
+            header,
+            values=list(LANGUAGES),
+            width=70,
+            command=self._on_language_change,
+        ).grid(row=0, column=6, padx=(4, 16))
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.grid(row=1, column=0, sticky="nsew", padx=12, pady=8)
         body.grid_columnconfigure(0, weight=1)
@@ -123,13 +157,17 @@ class AnimaLeanApp(ctk.CTk):
         self._add_slider(right, 2, "Задержка, мс", "delay", 10, 300)
 
         ctk.CTkLabel(right, text="Качество").grid(row=3, column=0, sticky="w", padx=(12, 8), pady=6)
-        quality = ctk.CTkSegmentedButton(right, values=["minimal", "balanced", "high"], command=lambda _v: self._refresh_settings())
+        quality = ctk.CTkSegmentedButton(
+            right, values=["minimal", "balanced", "high"], command=lambda _v: self._refresh_settings()
+        )
         quality.set("minimal")
         quality.grid(row=3, column=1, sticky="ew", padx=8, pady=6)
         self.quality_widget = quality
 
         ctk.CTkLabel(right, text="Формат").grid(row=4, column=0, sticky="w", padx=(12, 8), pady=6)
-        self.target_menu = ctk.CTkOptionMenu(right, values=sorted(TARGET_FORMATS), command=lambda _v: self._refresh_settings())
+        self.target_menu = ctk.CTkOptionMenu(
+            right, values=sorted(TARGET_FORMATS), command=lambda _v: self._refresh_settings()
+        )
         self.target_menu.set("tgs")
         self.target_menu.grid(row=4, column=1, sticky="ew", padx=8, pady=6)
 
@@ -153,7 +191,9 @@ class AnimaLeanApp(ctk.CTk):
         self.run_btn = ctk.CTkButton(actions, text="Конвертировать", height=44, command=self.start_conversion)
         self.run_btn.grid(row=0, column=0, sticky="ew")
         ctk.CTkButton(actions, text="ZIP", width=90, command=self.export_zip).grid(row=0, column=1, padx=(8, 0))
-        ctk.CTkButton(actions, text="Открыть папку", width=140, command=self.reveal_output).grid(row=0, column=2, padx=(8, 0))
+        ctk.CTkButton(actions, text="Открыть папку", width=140, command=self.reveal_output).grid(
+            row=0, column=2, padx=(8, 0)
+        )
 
         self.status_label = ctk.CTkLabel(self, text="Готов", anchor="w")
         self.status_label.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 10))
@@ -281,7 +321,9 @@ class AnimaLeanApp(ctk.CTk):
         threading.Thread(target=worker, daemon=True).start()
 
     def _show_result(self, produced: list[str]) -> None:
-        image_output = next((p for p in produced if Path(p).suffix.lower() in {".png", ".webp", ".gif", ".jpg", ".jpeg", ".bmp"}), None)
+        image_output = next(
+            (p for p in produced if Path(p).suffix.lower() in {".png", ".webp", ".gif", ".jpg", ".jpeg", ".bmp"}), None
+        )
         if image_output:
             self._load_preview(image_output)
 
@@ -337,7 +379,9 @@ class AnimaLeanApp(ctk.CTk):
             self._call(self._set_status, f"[{index}/{len(items)}] {item.display_name}")
             directory = os.path.join(output, item.relative_subdir) if item.relative_subdir else output
             try:
-                result = convert_file(item.path, settings, output_dir=directory, target=target, name=name if len(items) == 1 else None)
+                result = convert_file(
+                    item.path, settings, output_dir=directory, target=target, name=name if len(items) == 1 else None
+                )
                 produced.extend(result.outputs)
             except (AnimaLeanError, OSError) as exc:
                 errors.append(f"{item.display_name}: {exc}")
@@ -386,7 +430,9 @@ class AnimaLeanApp(ctk.CTk):
         if errors:
             self.status_label.configure(text=f"Готово с ошибками: {len(errors)}. {errors[0]}")
         else:
-            self.status_label.configure(text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}{savings}")
+            self.status_label.configure(
+                text=f"Готово за {elapsed:.1f} с · {len(produced)} файлов · {human_size(total)}{savings}"
+            )
         self._last_size_text = human_size(total)
         self._show_result(produced)
 
@@ -409,6 +455,19 @@ class AnimaLeanApp(ctk.CTk):
             self.status_label.configure(text="Папка вывода ещё не создана")
             return
         open_in_file_manager(folder)
+
+    def _on_theme_change(self, mode: str) -> None:
+        self.vars["theme"].set(mode)
+        self._apply_theme()
+
+    def _on_language_change(self, language: str) -> None:
+        self.vars["language"].set(language)
+        self.i18n.set_language(language)
+        label = self.t("app.title")
+        try:
+            self.title(label)
+        except Exception:  # noqa: BLE001 - Tk refuses non-BMP titles on some builds
+            self.title(f"AnimaLean {__version__}")
 
     def _restore_settings(self) -> None:
         saved = self.store.load()

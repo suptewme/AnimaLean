@@ -85,7 +85,9 @@ def suggest_compression(preset: PlatformPreset, size_bytes: int) -> ExportSettin
     attempts = [
         settings,
         settings.copy(frame_size=max(64, settings.frame_size // 2)),
-        settings.copy(frame_size=max(64, settings.frame_size // 2), max_frames=max(8, settings.max_frames // 2), delay_ms=66),
+        settings.copy(
+            frame_size=max(64, settings.frame_size // 2), max_frames=max(8, settings.max_frames // 2), delay_ms=66
+        ),
         settings.copy(frame_size=64, max_frames=12, delay_ms=100, quality=Quality.MINIMAL),
     ]
     for candidate in attempts:
@@ -114,7 +116,6 @@ def validate_tgs(path: str, preset: PlatformPreset | None = None) -> StickerChec
     import gzip
     import json
     import os
-
 
     reasons: list[str] = []
     gzip_bytes = os.path.getsize(path) if os.path.exists(path) else 0

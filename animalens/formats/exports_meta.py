@@ -89,7 +89,10 @@ def build_lottie(encoded_frames: list[str], meta: AnimationMeta) -> dict:
                 "ind": index + 1,
             }
         )
-    assets = [{"id": f"image_{i}", "w": meta.width, "h": meta.height, "u": "", "p": frame, "e": 1} for i, frame in enumerate(encoded_frames)]
+    assets = [
+        {"id": f"image_{i}", "w": meta.width, "h": meta.height, "u": "", "p": frame, "e": 1}
+        for i, frame in enumerate(encoded_frames)
+    ]
     return {
         "v": "5.7.4",
         "fr": round(meta.fps, 3),
@@ -112,8 +115,7 @@ def write_lottie(encoded_frames: list[str], meta: AnimationMeta, path: str) -> s
 
 def build_sprite_json(meta: AnimationMeta, image_name: str) -> dict:
     frames = [
-        {"x": (i % meta.columns) * meta.width, "y": (i // meta.columns) * meta.height}
-        for i in range(meta.frame_count)
+        {"x": (i % meta.columns) * meta.width, "y": (i // meta.columns) * meta.height} for i in range(meta.frame_count)
     ]
     return {
         "type": "spritesheet",

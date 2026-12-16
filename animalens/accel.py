@@ -53,7 +53,9 @@ def optimal_grid(frame_count: int, frame_width: int = 1, frame_height: int = 1) 
     return _py_optimal_grid(frame_count, frame_width, frame_height)
 
 
-def pack_offsets(columns: int, rows: int, frame_count: int, frame_width: int, frame_height: int) -> list[tuple[int, int]]:
+def pack_offsets(
+    columns: int, rows: int, frame_count: int, frame_width: int, frame_height: int
+) -> list[tuple[int, int]]:
     if _core is not None:
         return list(_core.pack_offsets(columns, rows, frame_count, frame_width, frame_height))
     if columns < 1 or rows < 1:

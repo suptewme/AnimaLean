@@ -52,12 +52,16 @@ def _stem(path: str) -> str:
 
 
 def _timed_frames(decoded: Frames, settings: ExportSettings) -> tuple[list, int]:
-    frames, delays = normalise_fps(decoded.frames, [decoded.delay_ms] * len(decoded.frames), settings.target_fps if settings.target_fps else 0)
+    frames, delays = normalise_fps(
+        decoded.frames, [decoded.delay_ms] * len(decoded.frames), settings.target_fps if settings.target_fps else 0
+    )
     delay = delays[0] if delays else settings.delay_ms
     return frames, delay
 
 
-def convert_file(source: str, settings: ExportSettings, *, output_dir: str, target: str, name: str | None = None) -> ConversionResult:
+def convert_file(
+    source: str, settings: ExportSettings, *, output_dir: str, target: str, name: str | None = None
+) -> ConversionResult:
     """Convert ``source`` to ``target`` inside ``output_dir``.
 
     The function never mutates its inputs and raises a typed ``AnimaLeanError``

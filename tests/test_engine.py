@@ -8,7 +8,20 @@ from animalens.engine import convert_file
 
 def test_convert_all_targets(tiny_video, tmp_path):
     settings = ExportSettings(frame_size=32, max_frames=5)
-    for target in ("tgs", "lottie", "spritesheet", "css", "android", "ios", "react", "webp", "json_base64", "gif", "apng", "mp4"):
+    for target in (
+        "tgs",
+        "lottie",
+        "spritesheet",
+        "css",
+        "android",
+        "ios",
+        "react",
+        "webp",
+        "json_base64",
+        "gif",
+        "apng",
+        "mp4",
+    ):
         result = convert_file(tiny_video, settings, output_dir=str(tmp_path / target), target=target)
         assert result.ok, f"{target} produced nothing"
         assert all(os.path.exists(p) for p in result.outputs)

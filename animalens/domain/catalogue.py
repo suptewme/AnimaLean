@@ -62,13 +62,17 @@ SOURCE_FORMATS: dict[str, SourceType] = {
     ".tgs": SourceType.JSON,
 }
 
-IMAGE_EXTENSIONS = frozenset(
-    ext for ext, kind in SOURCE_FORMATS.items() if kind is not SourceType.VIDEO
-)
+IMAGE_EXTENSIONS = frozenset(ext for ext, kind in SOURCE_FORMATS.items() if kind is not SourceType.VIDEO)
 ANIMATED_EXTENSIONS = frozenset({".gif", ".webp", ".apng"})
 
 TARGET_FORMATS: dict[str, TargetFormat] = {
-    "tgs": TargetFormat("tgs", "Telegram style (TGS)", TargetCategory.MESSENGER, requires_animation=True, description="Lottie JSON gzipped, 512×512, ≤64 KB"),
+    "tgs": TargetFormat(
+        "tgs",
+        "Telegram style (TGS)",
+        TargetCategory.MESSENGER,
+        requires_animation=True,
+        description="Lottie JSON gzipped, 512×512, ≤64 KB",
+    ),
     "lottie": TargetFormat("lottie", "Lottie JSON", TargetCategory.ANIMATION, description="Raw Lottie document"),
     "spritesheet": TargetFormat("spritesheet", "Sprite sheet + JSON", TargetCategory.SPRITE),
     "css": TargetFormat("css", "CSS animation", TargetCategory.CODE),
@@ -76,7 +80,9 @@ TARGET_FORMATS: dict[str, TargetFormat] = {
     "ios": TargetFormat("ios", "iOS UIImageView (Swift)", TargetCategory.CODE),
     "react": TargetFormat("react", "React component", TargetCategory.CODE),
     "webp": TargetFormat("webp", "WebP", TargetCategory.ANIMATION, needs_alpha=True, allows_still=False),
-    "json_base64": TargetFormat("json_base64", "JSON + base64 frames", TargetCategory.ANIMATION, requires_animation=True),
+    "json_base64": TargetFormat(
+        "json_base64", "JSON + base64 frames", TargetCategory.ANIMATION, requires_animation=True
+    ),
     "gif": TargetFormat("gif", "GIF", TargetCategory.ANIMATION, needs_alpha=True, allows_still=False),
     "apng": TargetFormat("apng", "APNG", TargetCategory.ANIMATION, needs_alpha=True, allows_still=False),
     "mp4": TargetFormat("mp4", "MP4 video", TargetCategory.VIDEO),
