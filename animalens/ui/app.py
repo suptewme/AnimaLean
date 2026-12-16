@@ -11,6 +11,7 @@ import os
 import queue
 import threading
 import time
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog
 
@@ -50,8 +51,9 @@ class AnimaLeanApp(ctk.CTk):
         self._last_size_text = "0 B"
         self._inbox: queue.Queue = queue.Queue()
         self._inbox_job: str | None = None
+        self._update_job: str | None = None
+        self.update_bar = None
         self._slider_labels: dict[str, object] = {}
-
         self.vars = {
             "frame_size": ctk.IntVar(value=128),
             "max_frames": ctk.IntVar(value=20),
@@ -74,6 +76,7 @@ class AnimaLeanApp(ctk.CTk):
         self._apply_theme()
         self._inbox_job = self.after(60, self._drain_inbox)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._update_job = self.after(1500, self._check_updates)
 
     def t(self, key: str, **kwargs: object) -> str:
         return self.i18n(key, **kwargs)
@@ -595,6 +598,34 @@ class AnimaLeanApp(ctk.CTk):
         else:
             self.notify_widget.deselect()
 
+    def _check_updates(self) -> None:
+        def worker() -> None:
+            from ..updates import fetch_latest_release
+
+            release = fetch_latest_release()
+            if release is None:
+                self._call(self._log, "info", self.t("update.offline"))
+                return
+            self._call(self._show_update, release)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_update(self, release) -> None:
+        if not release.is_newer():
+            self._log("info", self.t("update.latest", version=release.version))
+            return
+        self._log("info", self.t("update.available", version=release.version))
+        if getattr(self, "update_bar", None) is not None:
+            return
+        self.update_bar = ctk.CTkButton(
+            self,
+            text=self.t("update.banner", version=release.version),
+            fg_color="#3a6ea5",
+            hover_color="#4a80bb",
+            command=lambda: webbrowser.open(release.url or "https://github.com/suptewme/AnimaLean/releases"),
+        )
+        self.update_bar.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 12))
+
     def _on_close(self) -> None:
         self._cancel_pending()
         if self._inbox_job is not None:
@@ -602,5 +633,9 @@ class AnimaLeanApp(ctk.CTk):
                 self.after_cancel(self._inbox_job)
             except ValueError:
                 pass
+        try:
+            self.after_cancel(self._update_job)
+        except (ValueError, AttributeError):
+            pass
         self.store.save({key: var.get() for key, var in self.vars.items()})
         self.destroy()
