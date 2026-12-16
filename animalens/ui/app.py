@@ -114,11 +114,13 @@ class AnimaLeanApp(ctk.CTk):
         ).grid(row=0, column=6, padx=4)
         ctk.CTkOptionMenu(
             header,
-            values=["—"] + list(PRESETS),
+            values=[self.t("preset.none")] + list(PRESETS),
             width=150,
             command=self._on_preset_change,
         ).grid(row=0, column=7, padx=4)
-        ctk.CTkButton(header, text="Reset", width=80, command=self._reset_all).grid(row=0, column=8, padx=(4, 16))
+        ctk.CTkButton(header, text=self.t("action.reset"), width=90, command=self._reset_all).grid(
+            row=0, column=8, padx=(4, 16)
+        )
         body = ctk.CTkFrame(self, fg_color="transparent")
         body.grid(row=1, column=0, sticky="nsew", padx=12, pady=8)
         body.grid_columnconfigure(0, weight=1)
@@ -135,7 +137,7 @@ class AnimaLeanApp(ctk.CTk):
         queue_tab = left_tabs.add(self.t("tab.queue"))
         queue_tab.grid_columnconfigure(0, weight=1)
         queue_tab.grid_rowconfigure(1, weight=1)
-        self.queue_label = ctk.CTkLabel(queue_tab, text="Файлов: 0", anchor="w")
+        self.queue_label = ctk.CTkLabel(queue_tab, text=self.t("queue.count", count=0), anchor="w")
         self.queue_label.grid(row=0, column=0, sticky="ew", padx=6)
         self.queue_scroll = ctk.CTkScrollableFrame(queue_tab, label_text="")
         self.queue_scroll.grid(row=1, column=0, sticky="nsew", padx=2, pady=(4, 4))
@@ -188,7 +190,7 @@ class AnimaLeanApp(ctk.CTk):
         self.output_entry = ctk.CTkEntry(right, textvariable=self.vars["output"])
         self.output_entry.grid(row=6, column=1, sticky="ew", padx=8, pady=6)
 
-        self.profile_label = ctk.CTkLabel(right, text="Файл не выбран", anchor="w", justify="left")
+        self.profile_label = ctk.CTkLabel(right, text=self.t("status.no_file"), anchor="w", justify="left")
         self.profile_label.grid(row=7, column=0, columnspan=2, sticky="ew", padx=12, pady=(12, 4))
 
         self.compat_label = ctk.CTkLabel(right, text="", anchor="w", justify="left", wraplength=380)
@@ -223,7 +225,24 @@ class AnimaLeanApp(ctk.CTk):
 
     def _bind_shortcuts(self) -> None:
         self.bind("<Control-o>", lambda _e: self.add_files())
+        self.bind("<Control-O>", lambda _e: self.add_files())
         self.bind("<Delete>", lambda _e: self.remove_selected())
+        self.bind("<Control-Return>", lambda _e: self.start_conversion())
+        self.bind("<Control-s>", lambda _e: self.export_zip())
+        self.bind("<Control-S>", lambda _e: self.export_zip())
+        self.bind("<Control-z>", lambda _e: self._reset_all())
+        self.bind("<Control-Z>", lambda _e: self._reset_all())
+        self.bind("<F1>", lambda _e: self._show_shortcuts())
+        self.bind("<F5>", lambda _e: self._reload_preview())
+
+    def _show_shortcuts(self) -> None:
+        self.status_label.configure(text=self.t("status.shortcuts"))
+
+    def _reload_preview(self) -> None:
+        if self.selected is None:
+            return
+        index = self.queue.index(self.selected)
+        self.select_index(index)
 
     def _track(self, delay_ms: int, callback) -> None:
         holder: dict[str, str] = {}
@@ -266,16 +285,16 @@ class AnimaLeanApp(ctk.CTk):
             self.queue.append(QueueItem(path=path, relative_subdir="" if rel == "." else rel))
             added += 1
         self._render_queue()
-        self.status_label.configure(text=f"Добавлено файлов: {added}")
+        self.status_label.configure(text=self.t("status.added", count=added))
 
     def clear_queue(self) -> None:
         self.queue.clear()
         self.selected = None
         self.profile = None
         self._render_queue()
-        self.profile_label.configure(text="Файл не выбран")
+        self.profile_label.configure(text=self.t("status.no_file"))
         self.compat_label.configure(text="")
-        self.status_label.configure(text="Очередь очищена")
+        self.status_label.configure(text=self.t("status.cleared"))
 
     def remove_selected(self) -> None:
         if self.selected is None:
@@ -287,7 +306,7 @@ class AnimaLeanApp(ctk.CTk):
     def _render_queue(self) -> None:
         for child in self.queue_scroll.winfo_children():
             child.destroy()
-        self.queue_label.configure(text=f"Файлов: {len(self.queue)}")
+        self.queue_label.configure(text=self.t("queue.count", count=len(self.queue)))
         for index, item in enumerate(self.queue):
             button = ctk.CTkButton(
                 self.queue_scroll,
@@ -311,7 +330,7 @@ class AnimaLeanApp(ctk.CTk):
             self.profile = profile_of(item.path)
         except AnimaLeanError as exc:
             self.profile = None
-            self.profile_label.configure(text=f"Не удалось прочитать файл: {exc}")
+            self.profile_label.configure(text=self.t("status.read_failed", error=exc))
             self._log("error", f"Профиль: {exc}")
             return
         size = os.path.getsize(item.path) if os.path.exists(item.path) else 0
@@ -494,7 +513,14 @@ class AnimaLeanApp(ctk.CTk):
         self._refresh_slider_labels()
         self._refresh_settings()
         self._log(
-            "info", f"Пресет {preset.label}: {preset.max_width}×{preset.max_height}, ≤{human_size(preset.max_bytes)}"
+            "info",
+            self.t(
+                "preset.applied",
+                label=preset.label,
+                width=preset.max_width,
+                height=preset.max_height,
+                size=human_size(preset.max_bytes),
+            ),
         )
 
     def _refresh_slider_labels(self) -> None:
@@ -520,7 +546,7 @@ class AnimaLeanApp(ctk.CTk):
         self._refresh_slider_labels()
         self._apply_theme()
         self.status_label.configure(text=self.t("status.ready"))
-        self._log("info", "Настройки сброшены")
+        self._log("info", self.t("log.settings_reset"))
 
     def _restore_settings(self) -> None:
         saved = self.store.load()

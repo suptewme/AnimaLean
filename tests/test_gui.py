@@ -57,6 +57,38 @@ def test_queue_adds_and_selects(app, tiny_video):
 def test_shortcut_bindings_exist(app):
     assert app.bind("<Control-o>")
     assert app.bind("<Delete>")
+    assert app.bind("<Control-Return>")
+    assert app.bind("<Control-s>")
+    assert app.bind("<Control-z>")
+    assert app.bind("<F5>")
+
+
+def test_selected_preset_fills_settings(app):
+    from animalens.domain.presets import PRESETS
+
+    key = next(iter(PRESETS))
+    app._on_preset_change(key)
+    assert app.vars["quality"].get() in {"minimal", "balanced", "strict"}
+    assert app.vars["target"].get()
+
+
+def test_language_switch_updates_labels(app):
+    app._on_language_change("en")
+    assert app.i18n.language == "en"
+    assert "Add files" in app.t("menu.add_files")
+    app._show_shortcuts()
+    assert "Ctrl+O" in app.status_label.cget("text")
+    app._on_language_change("ru")
+    assert app.i18n.language == "ru"
+
+
+def test_reset_restores_defaults(app):
+    app._on_language_change("en")
+    app.vars["frame_size"].set(512)
+    app._reset_all()
+    assert app.vars["frame_size"].get() == 128
+    assert app.vars["language"].get() == "ru"
+    assert app.vars["theme"].get() == "system"
 
 
 def test_settings_collected_with_sane_defaults(app):

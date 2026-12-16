@@ -64,6 +64,20 @@ _STRINGS: dict[str, dict[str, str]] = {
     "no": {"ru": "нет", "en": "no"},
     "about.python": {"ru": "Python", "en": "Python"},
     "about.rust": {"ru": "Rust", "en": "Rust"},
+    "queue.count": {"ru": "Файлов: {count}", "en": "Files: {count}"},
+    "label.preset": {"ru": "Пресет", "en": "Preset"},
+    "action.reset": {"ru": "Сбросить", "en": "Reset"},
+    "preset.none": {"ru": "— без пресета —", "en": "— no preset —"},
+    "preset.applied": {
+        "ru": "{label}: {width}×{height}, не больше {size}",
+        "en": "{label}: {width}×{height}, up to {size}",
+    },
+    "log.settings_reset": {"ru": "Настройки сброшены", "en": "Settings reset"},
+    "status.read_failed": {"ru": "Не удалось прочитать файл: {error}", "en": "Could not read the file: {error}"},
+    "status.shortcuts": {
+        "ru": "Ctrl+O файлы · Ctrl+Enter старт · Ctrl+S ZIP · Ctrl+Z сброс · F5 превью",
+        "en": "Ctrl+O files · Ctrl+Enter start · Ctrl+S ZIP · Ctrl+Z reset · F5 preview",
+    },
 }
 
 
