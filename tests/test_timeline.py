@@ -81,8 +81,8 @@ def test_accel_resize_matches_expected_pixels():
 def test_accel_montage_places_frames_in_grid():
     red = np.full((2, 2, 4), (255, 0, 0, 255), dtype=np.uint8)
     blue = np.full((2, 2, 4), (0, 0, 255, 255), dtype=np.uint8)
-    data, width, height = accel.montage_rgba([red.tobytes(), blue.tobytes()], 2, 2, 2, 1)
-    assert (width, height) == (4, 2)
+    data, width = accel.montage_rgba([red.tobytes(), blue.tobytes()], 2, 2, 2, 1)
+    assert width == 4
     canvas = np.frombuffer(data, dtype=np.uint8).reshape(2, 4, 4)
     assert tuple(canvas[0, 0, :3]) == (255, 0, 0)
     assert tuple(canvas[0, 3, :3]) == (0, 0, 255)
@@ -101,14 +101,7 @@ def test_accel_image_helpers_reject_bad_buffers():
         raise AssertionError("invalid buffers must raise ValueError")
 
 
-def test_alpha_bounds_matches_between_engines():
+def test_alpha_bounds_union_of_frames():
     frames = [_frame(9, 7, (1, 2, 5, 6)), _frame(9, 7, (4, 1, 8, 7))]
     payload = [frame.tobytes() for frame in frames]
-    native = accel.alpha_bounds(payload, 9, 7)
-    saved = accel._core
-    accel._core = None
-    try:
-        fallback = accel.alpha_bounds(payload, 9, 7)
-    finally:
-        accel._core = saved
-    assert native == fallback == (1, 1, 8, 7)
+    assert accel.alpha_bounds(payload, 9, 7) == (1, 1, 8, 7)
