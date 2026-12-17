@@ -48,6 +48,9 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(matrix::fit_inside, module)?)?;
     module.add_function(wrap_pyfunction!(matrix::byte_overflow_message, module)?)?;
     module.add_function(wrap_pyfunction!(matrix::clamp_span, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::parse_colour, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::fit_size, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::fps_step, module)?)?;
     module.add_function(wrap_pyfunction!(compose::grid_rgba, module)?)?;
     module.add_function(wrap_pyfunction!(compose::index_plane, module)?)?;
     module.add_function(wrap_pyfunction!(encode::write_gif, module)?)?;

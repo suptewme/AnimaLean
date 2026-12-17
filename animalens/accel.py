@@ -457,6 +457,46 @@ def clamp_span(start: int, end: int, total: int) -> tuple[int, int]:
     return begin, stop
 
 
+def parse_colour(value: str) -> tuple[int, int, int] | None:
+    """``#rrggbb`` or ``#rgb`` as ``(r, g, b)``; ``None`` for bad input."""
+    if _core is not None and hasattr(_core, "parse_colour"):
+        return _core.parse_colour(value)
+    text = value.strip().lstrip("#")
+    if len(text) == 3:
+        text = "".join(ch * 2 for ch in text)
+    if len(text) != 6:
+        return None
+    try:
+        return (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16))
+    except ValueError:
+        return None
+
+
+def fit_size(width: int, height: int, limit: int) -> tuple[int, int]:
+    if _core is not None and hasattr(_core, "fit_size"):
+        w, h = _core.fit_size(int(width), int(height), int(limit))
+        return int(w), int(h)
+    if width <= 0 or height <= 0:
+        return limit, limit
+    scale = min(limit / width, limit / height)
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
+def fps_step(delays: list[int], target_fps: int) -> tuple[int, int]:
+    """``(frame step, delay_ms)`` for resampling to ``target_fps``."""
+    if _core is not None and hasattr(_core, "fps_step"):
+        step, delay = _core.fps_step([int(d) for d in delays], int(target_fps))
+        return int(step), int(delay)
+    delay = max(1, 1000 // max(1, target_fps))
+    if not delays or target_fps <= 0:
+        return 1, delay
+    medium = median_delay(delays, 1)
+    source_fps = 1000.0 / max(1, medium)
+    if source_fps <= target_fps:
+        return 1, delay
+    return max(1, round(source_fps / target_fps)), delay
+
+
 def engine_info() -> dict[str, Any]:
     return {
         "native": USING_NATIVE,

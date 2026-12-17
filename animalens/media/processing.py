@@ -5,6 +5,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from .. import accel
+
 
 def ensure_bgra(frame: np.ndarray) -> np.ndarray:
     if frame.ndim == 2:
@@ -14,19 +16,34 @@ def ensure_bgra(frame: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)
 
 
+def _to_rgba(frame: np.ndarray) -> np.ndarray:
+    return np.ascontiguousarray(ensure_bgra(frame)[:, :, [2, 1, 0, 3]])
+
+
+def _from_rgba(data: bytes, width: int, height: int) -> np.ndarray:
+    rgba = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4)
+    return np.ascontiguousarray(rgba[:, :, [2, 1, 0, 3]])
+
+
+def _resize_bgra(frame: np.ndarray, width: int, height: int) -> np.ndarray:
+    """Resize through the kernel; the buffers cross as RGBA."""
+    data = _to_rgba(frame)
+    out = accel.resize_rgba(data.tobytes(), frame.shape[1], frame.shape[0], width, height)
+    return _from_rgba(out, width, height)
+
+
 def letterbox(frame: np.ndarray, width: int, height: int) -> np.ndarray:
     """Scale ``frame`` into ``width×height`` preserving aspect, centring on transparency."""
-    canvas = np.zeros((height, width, 4), dtype=np.uint8)
     h, w = frame.shape[:2]
     if h == 0 or w == 0:
-        return canvas
+        return np.zeros((height, width, 4), dtype=np.uint8)
     scale = min(width / w, height / h)
     new_w, new_h = max(1, round(w * scale)), max(1, round(h * scale))
-    resized = cv2.resize(ensure_bgra(frame), (new_w, new_h), interpolation=cv2.INTER_AREA)
+    resized = _to_rgba(_resize_bgra(frame, new_w, new_h))
     x0 = (width - new_w) // 2
     y0 = (height - new_h) // 2
-    canvas[y0 : y0 + new_h, x0 : x0 + new_w] = resized
-    return canvas
+    canvas = np.frombuffer(accel.pad_rgba(resized.tobytes(), new_w, new_h, 0, y0, x0), dtype=np.uint8)
+    return _from_rgba(canvas.tobytes(), width, height)
 
 
 def fit_frame(frame: np.ndarray, width: int, height: int, mode: str = "contain") -> np.ndarray:
@@ -40,30 +57,25 @@ def fit_frame(frame: np.ndarray, width: int, height: int, mode: str = "contain")
     if h == 0 or w == 0:
         return np.zeros((height, width, 4), dtype=np.uint8)
     if mode == "stretch":
-        return cv2.resize(source, (width, height), interpolation=cv2.INTER_AREA)
+        return _resize_bgra(source, width, height)
     if mode == "cover":
         scale = max(width / w, height / h)
         new_w, new_h = max(1, round(w * scale)), max(1, round(h * scale))
-        resized = cv2.resize(source, (new_w, new_h), interpolation=cv2.INTER_AREA)
-        x0 = max(0, (new_w - width) // 2)
-        y0 = max(0, (new_h - height) // 2)
+        resized = _resize_bgra(source, new_w, new_h)
+        x0 = (new_w - width) // 2
+        y0 = (new_h - height) // 2
         return resized[y0 : y0 + height, x0 : x0 + width].copy()
     return letterbox(source, width, height)
 
 
 def fit_size(width: int, height: int, limit: int) -> tuple[int, int]:
-    if width <= 0 or height <= 0:
-        return limit, limit
-    scale = min(limit / width, limit / height)
-    return max(1, round(width * scale)), max(1, round(height * scale))
+    return accel.fit_size(width, height, limit)
 
 
 def normalise_fps(frames: list[np.ndarray], delays: list[int], target_fps: int) -> tuple[list[np.ndarray], list[int]]:
     """Drop or keep frames so the sequence plays at roughly ``target_fps``."""
     if not frames or target_fps <= 0:
         return frames, delays
-    source_fps = 1000.0 / max(1, int(np.median(delays))) if delays else 0.0
-    if source_fps <= 0 or source_fps <= target_fps:
-        return frames, [int(1000 / target_fps)] * len(frames)
-    step = max(1, round(source_fps / target_fps))
-    return frames[::step], [int(1000 / target_fps)] * len(frames[::step])
+    step, delay = accel.fps_step(delays, target_fps)
+    kept = frames[::step]
+    return kept, [delay] * len(kept)

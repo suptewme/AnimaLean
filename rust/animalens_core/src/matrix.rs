@@ -113,6 +113,56 @@ pub fn clamp_span(start: i64, end: i64, total: i64) -> (i64, i64) {
     (begin, stop)
 }
 
+/// Parse `#rrggbb` or `#rgb` into `(r, g, b)`; `None` when invalid.
+#[pyfunction]
+pub fn parse_colour(text: &str) -> Option<(u8, u8, u8)> {
+    let hex = text.trim().trim_start_matches('#');
+    let expanded = match hex.len() {
+        3 => {
+            let mut out = String::with_capacity(6);
+            for char in hex.chars() {
+                out.push(char);
+                out.push(char);
+            }
+            out
+        }
+        6 => hex.to_string(),
+        _ => return None,
+    };
+    let parse = |range: std::ops::Range<usize>| u8::from_str_radix(&expanded[range], 16).ok();
+    Some((parse(0..2)?, parse(2..4)?, parse(4..6)?))
+}
+
+/// Largest size that fits a square `limit` box, never zero.
+#[pyfunction]
+pub fn fit_size(width: i64, height: i64, limit: i64) -> (i64, i64) {
+    if width <= 0 || height <= 0 {
+        return (limit, limit);
+    }
+    let scale = (limit as f64 / width as f64).min(limit as f64 / height as f64);
+    (
+        (width as f64 * scale).round().max(1.0) as i64,
+        (height as f64 * scale).round().max(1.0) as i64,
+    )
+}
+
+/// `(step, delay_ms)` that resamples a clip to `target_fps`; step 1 keeps all.
+#[pyfunction]
+pub fn fps_step(delays: Vec<i64>, target_fps: i64) -> (usize, i64) {
+    let delay = (1000 / target_fps.max(1)).max(1);
+    if delays.is_empty() || target_fps <= 0 {
+        return (1, delay);
+    }
+    let mut sorted = delays;
+    sorted.sort_unstable();
+    let median = sorted[sorted.len() / 2].max(1);
+    let source_fps = 1000.0 / median as f64;
+    if source_fps <= target_fps as f64 {
+        return (1, delay);
+    }
+    ((source_fps / target_fps as f64).round().max(1.0) as usize, delay)
+}
+
 /// Split `frame_count` into one cell per frame on a `columns`-wide grid.
 #[pyfunction]
 pub fn tile_offsets(frame_count: usize, columns: usize, tile_w: usize, tile_h: usize) -> Vec<(usize, usize)> {
