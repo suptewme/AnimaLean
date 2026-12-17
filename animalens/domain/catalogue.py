@@ -91,5 +91,7 @@ TARGET_FORMATS: dict[str, TargetFormat] = {
     ),
     "gif": TargetFormat("gif", "GIF", TargetCategory.ANIMATION, needs_alpha=True, allows_still=False),
     "apng": TargetFormat("apng", "APNG", TargetCategory.ANIMATION, needs_alpha=True, allows_still=False),
+    "svg": TargetFormat("svg", "Animated SVG", TargetCategory.ANIMATION, description="PNG frames wrapped in SVG"),
+    "avif": TargetFormat("avif", "AVIF", TargetCategory.ANIMATION, needs_alpha=True),
     "mp4": TargetFormat("mp4", "MP4 video", TargetCategory.VIDEO),
 }

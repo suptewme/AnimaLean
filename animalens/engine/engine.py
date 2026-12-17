@@ -6,7 +6,16 @@ import os
 from dataclasses import dataclass, field
 
 from ..domain import ExportSettings, MediaProfile
-from ..exports import save_apng, save_gif, save_sheet, save_video, save_webp, sheet_for
+from ..exports import (
+    save_apng,
+    save_avif,
+    save_gif,
+    save_sheet,
+    save_svg,
+    save_video,
+    save_webp,
+    sheet_for,
+)
 from ..formats import (
     AnimationMeta,
     build_android,
@@ -46,6 +55,8 @@ SUPPORTED_TARGETS = frozenset(
         "godot",
         "unity",
         "webp",
+        "svg",
+        "avif",
         "json_base64",
         "gif",
         "apng",
@@ -184,6 +195,10 @@ def convert_file(
         result.add(save_apng(frames, os.path.join(output_dir, f"{name}.png"), delay))
     elif target == "webp":
         result.add(save_webp(frames, os.path.join(output_dir, f"{name}.webp"), delay))
+    elif target == "svg":
+        result.add(save_svg(frames, os.path.join(output_dir, f"{name}.svg"), delay))
+    elif target == "avif":
+        result.add(save_avif(frames, os.path.join(output_dir, f"{name}.avif"), delay))
     elif target == "mp4":
         source_audio = source if settings.preserve_audio else None
         result.add(save_video(frames, os.path.join(output_dir, f"{name}.mp4"), 1000.0 / delay, audio_from=source_audio))
