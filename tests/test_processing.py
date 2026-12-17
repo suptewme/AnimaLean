@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import numpy as np
-
 import cv2
+import numpy as np
 
 from animalens.media.processing import fit_frame, letterbox
 
