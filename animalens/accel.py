@@ -12,6 +12,7 @@ CLI so the user knows which engine is active.
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -218,9 +219,158 @@ def alpha_bounds(frames: list[bytes], width: int, height: int) -> tuple[int, int
     return (min_x, min_y, max_x, max_y)
 
 
+def write_gif(frames: list[bytes], width: int, height: int, delay_ms: int, path: str) -> int:
+    """Encode RGBA frames into a looping GIF; returns the byte size."""
+    if _core is not None and hasattr(_core, "write_gif"):
+        return int(_core.write_gif(frames, width, height, delay_ms, path, 255))
+    return _py_anim_write(frames, width, height, delay_ms, path, gif=True)
+
+
+def write_apng(frames: list[bytes], width: int, height: int, delay_ms: int, path: str) -> int:
+    """Encode RGBA frames into a looping APNG; returns the byte size."""
+    if _core is not None and hasattr(_core, "write_apng"):
+        return int(_core.write_apng(frames, width, height, delay_ms, path))
+    return _py_anim_write(frames, width, height, delay_ms, path, gif=False)
+
+
+def _py_anim_write(
+    frames: list[bytes], width: int, height: int, delay_ms: int, path: str, *, gif: bool
+) -> int:
+    from PIL import Image
+
+    if not frames:
+        raise ValueError("no frames to write")
+    images = [Image.frombytes("RGBA", (width, height), frame) for frame in frames]
+    images[0].save(
+        path,
+        format="GIF" if gif else "PNG",
+        save_all=True,
+        append_images=images[1:],
+        duration=delay_ms,
+        loop=0,
+    )
+    return os.path.getsize(path)
+
+
 def engine_info() -> dict[str, Any]:
     return {
         "native": USING_NATIVE,
         "version": NATIVE_VERSION,
         "backend": "rust+rayon" if USING_NATIVE else "python",
     }
+
+
+def sniff_bytes(head: bytes) -> str:
+    """Format key for a file head; identical results with or without the kernel."""
+    if _core is not None and hasattr(_core, "sniff_bytes"):
+        return str(_core.sniff_bytes(head))
+    return _py_sniff(head)
+
+
+def _py_sniff(head: bytes) -> str:
+    from .media.sniff_fallback import classify
+
+    return classify(head)
+
+
+def parse_version(text: str) -> tuple[int, ...]:
+    """``v1.4.2`` to ``(1, 4, 2)``; trailing junk is dropped."""
+    if _core is not None and hasattr(_core, "parse_version"):
+        return tuple(int(part) for part in _core.parse_version(text))
+    parts: list[int] = []
+    for chunk in text.strip().lstrip("vV").split("."):
+        digits = ""
+        for char in chunk:
+            if not char.isdigit():
+                break
+            digits += char
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts) if parts else (0,)
+
+
+def version_is_newer(candidate: str, current: str) -> bool:
+    if _core is not None and hasattr(_core, "version_is_newer"):
+        return bool(_core.version_is_newer(candidate, current))
+    left, right = parse_version(candidate), parse_version(current)
+    width = max(len(left), len(right))
+    return left + (0,) * (width - len(left)) > right + (0,) * (width - len(right))
+
+
+def clean_alpha(rgba: bytes, width: int, height: int) -> bytes:
+    """Zero the colour of fully transparent pixels."""
+    if _core is not None and hasattr(_core, "clean_alpha"):
+        return bytes(_core.clean_alpha(rgba, width, height))
+    out = bytearray(rgba)
+    for i in range(0, len(out), 4):
+        if out[i + 3] == 0:
+            out[i] = out[i + 1] = out[i + 2] = 0
+    return bytes(out)
+
+
+def flatten_rgba(
+    frames: list[bytes], width: int, height: int, colour: tuple[int, int, int]
+) -> list[bytes]:
+    """Composite RGBA frames over an RGB background, alpha forced to 255."""
+    if _core is not None and hasattr(_core, "flatten_rgba"):
+        red, green, blue = colour
+        return [bytes(f) for f in _core.flatten_rgba(frames, width, height, red, green, blue)]
+    red, green, blue = colour
+    out: list[bytes] = []
+    for frame in frames:
+        if len(frame) != width * height * 4:
+            raise ValueError("frame size does not match the declared dimensions")
+        buffer = bytearray(len(frame))
+        for i in range(0, len(frame), 4):
+            alpha = frame[i + 3]
+            keep = 255 - alpha
+            buffer[i] = (frame[i + 2] * alpha + blue * keep) // 255
+            buffer[i + 1] = (frame[i + 1] * alpha + green * keep) // 255
+            buffer[i + 2] = (frame[i] * alpha + red * keep) // 255
+            buffer[i + 3] = 255
+        out.append(bytes(buffer))
+    return out
+
+
+def pad_rgba(rgba: bytes, width: int, height: int, pad: int, top: int, left: int) -> bytes:
+    """Copy a frame onto a transparent canvas ``pad`` pixels larger on each side."""
+    if _core is not None and hasattr(_core, "pad_rgba"):
+        return bytes(_core.pad_rgba(rgba, width, height, pad, top, left))
+    out_width = width + pad * 2
+    out = bytearray((width + pad * 2) * (height + pad * 2) * 4)
+    for y in range(height):
+        dst = ((top + y) * out_width + left) * 4
+        out[dst : dst + width * 4] = rgba[y * width * 4 : (y + 1) * width * 4]
+    return bytes(out)
+
+
+def grid_rgba(
+    frames: list[bytes],
+    frame_width: int,
+    frame_height: int,
+    columns: int,
+    rows: int,
+    background: tuple[int, int, int, int] = (0, 0, 0, 0),
+) -> bytes:
+    """Compose same-sized RGBA frames into a grid on a filled canvas."""
+    if _core is not None and hasattr(_core, "grid_rgba"):
+        return bytes(_core.grid_rgba(frames, frame_width, frame_height, columns, rows, background))
+    return montage_rgba(frames, frame_width, frame_height, columns, rows)[0]
+
+
+def index_plane(rgba: bytes, width: int, height: int, palette: list[tuple[int, int, int]]) -> bytes:
+    """Nearest-colour lookup of every pixel against ``palette``."""
+    if _core is not None and hasattr(_core, "index_plane"):
+        data, _used = _core.index_plane(rgba, width, height, palette, 1)
+        return bytes(data)
+    out = bytearray(width * height)
+    for i in range(width * height):
+        r, g, b = rgba[i * 4 + 2], rgba[i * 4 + 1], rgba[i * 4]
+        best, best_d = 0, None
+        for index, (pr, pg, pb) in enumerate(palette):
+            distance = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2
+            if best_d is None or distance < best_d:
+                best, best_d = index, distance
+        out[i] = best
+    return bytes(out)

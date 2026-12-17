@@ -13,8 +13,6 @@ def test_convert_all_targets(tiny_video, tmp_path):
         "lottie",
         "spritesheet",
         "css",
-        "android",
-        "ios",
         "react",
         "webp",
         "json_base64",

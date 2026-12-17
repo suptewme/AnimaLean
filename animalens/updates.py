@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from . import __version__
+from . import __version__, accel
 
 RELEASES_URL = "https://api.github.com/repos/suptewme/AnimaLean/releases/latest"
 TIMEOUT_SECONDS = 6.0
@@ -20,23 +20,12 @@ class ReleaseInfo:
     url: str
 
     def is_newer(self) -> bool:
-        return parse_version(self.version) > parse_version(__version__)
+        return accel.version_is_newer(self.version, __version__)
 
 
 def parse_version(text: str) -> tuple[int, ...]:
     """Turn ``v1.4.2`` into ``(1, 4, 2)``; junk suffixes are ignored."""
-    cleaned = text.strip().lstrip("vV")
-    parts: list[int] = []
-    for chunk in cleaned.split("."):
-        digits = ""
-        for char in chunk:
-            if not char.isdigit():
-                break
-            digits += char
-        if not digits:
-            break
-        parts.append(int(digits))
-    return tuple(parts) if parts else (0,)
+    return accel.parse_version(text)
 
 
 def fetch_latest_release(timeout: float = TIMEOUT_SECONDS) -> ReleaseInfo | None:

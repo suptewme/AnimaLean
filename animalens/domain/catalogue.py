@@ -76,8 +76,6 @@ TARGET_FORMATS: dict[str, TargetFormat] = {
     "lottie": TargetFormat("lottie", "Lottie JSON", TargetCategory.ANIMATION, description="Raw Lottie document"),
     "spritesheet": TargetFormat("spritesheet", "Sprite sheet + JSON", TargetCategory.SPRITE),
     "css": TargetFormat("css", "CSS animation", TargetCategory.CODE),
-    "android": TargetFormat("android", "Android animation-list", TargetCategory.CODE),
-    "ios": TargetFormat("ios", "iOS UIImageView (Swift)", TargetCategory.CODE),
     "react": TargetFormat("react", "React component", TargetCategory.CODE),
     "vue": TargetFormat("vue", "Vue component", TargetCategory.CODE),
     "svelte": TargetFormat("svelte", "Svelte component", TargetCategory.CODE),

@@ -148,46 +148,6 @@ def build_css(meta: AnimationMeta, image_name: str = "sprite.png") -> str:
     )
 
 
-def build_android(meta: AnimationMeta, image_name: str = "sprite.png") -> str:
-    """XML animation-list that walks the sheet with a run-time FrameAnimationDrawable."""
-    base = image_name[:-4] if image_name.endswith(".png") else image_name
-    items = "".join(
-        f'    <item android:drawable="@drawable/{base}" android:duration="{meta.delay_ms}" />\n'
-        for _ in range(meta.frame_count)
-    )
-    return (
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<!-- uses the generated sheet as a FilmstripDrawable; see the README -->\n"
-        '<animation-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        f"{items}</animation-list>\n"
-    )
-
-
-def build_swift(meta: AnimationMeta, image_name: str = "sprite.png") -> str:
-    return (
-        "import UIKit\n\n"
-        f"final class {meta.name.capitalize()}Animator {{\n"
-        "    private let images: [UIImage]\n"
-        "    private let duration: TimeInterval\n\n"
-        "    init?() {\n"
-        f"        var loaded: [UIImage] = []\n"
-        f"        for i in 0..<{meta.frame_count} {{\n"
-        f'            guard let image = UIImage(named: "{meta.name}_\\(i)") else {{ return nil }}\n'
-        "            loaded.append(image)\n"
-        "        }\n"
-        "        self.images = loaded\n"
-        f"        self.duration = {meta.duration_ms} / 1000.0\n"
-        "    }\n\n"
-        "    func configure(_ view: UIImageView) {\n"
-        "        view.animationImages = images\n"
-        "        view.animationDuration = duration\n"
-        "        view.animationRepeatCount = 0\n"
-        "        view.startAnimating()\n"
-        "    }\n"
-        "}\n"
-    )
-
-
 def build_react(meta: AnimationMeta, image_name: str = "sprite.png") -> str:
     return (
         "import React, { useEffect, useState } from 'react';\n"

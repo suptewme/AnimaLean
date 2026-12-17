@@ -18,7 +18,6 @@ from ..exports import (
 )
 from ..formats import (
     AnimationMeta,
-    build_android,
     build_angular,
     build_css,
     build_godot,
@@ -27,7 +26,6 @@ from ..formats import (
     build_react,
     build_sprite_json,
     build_svelte,
-    build_swift,
     build_unity,
     build_vue,
     encode_png_data_uri,
@@ -46,8 +44,6 @@ SUPPORTED_TARGETS = frozenset(
         "spritesheet",
         "css",
         "html",
-        "android",
-        "ios",
         "react",
         "vue",
         "svelte",
@@ -145,8 +141,6 @@ def convert_file(
         "spritesheet",
         "css",
         "html",
-        "android",
-        "ios",
         "react",
         "vue",
         "svelte",
@@ -161,8 +155,6 @@ def convert_file(
         code_targets = {
             "css": (".css", build_css),
             "html": (".html", build_html),
-            "android": (".xml", build_android),
-            "ios": (".swift", build_swift),
             "react": (".jsx", build_react),
             "vue": (".vue", build_vue),
             "svelte": (".svelte", build_svelte),
@@ -177,12 +169,6 @@ def convert_file(
                     os.path.join(output_dir, f"{name}_data.json"),
                 )
             )
-        elif target in {"android", "ios"}:
-            suffix, builder = code_targets[target]
-            path = os.path.join(output_dir, f"{name}{suffix}")
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(builder(sheet_meta, image_name))
-            result.add(path)
         else:
             suffix, builder = code_targets[target]
             path = os.path.join(output_dir, f"{name}{suffix}")

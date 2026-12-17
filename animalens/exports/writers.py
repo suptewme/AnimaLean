@@ -29,37 +29,38 @@ def _ensure_parent(path: str) -> str:
     return path
 
 
+def _rgba_bytes(frame: np.ndarray) -> bytes:
+    """Frame as tight RGBA bytes for the native encoders."""
+    if frame.ndim == 2:
+        frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGRA)
+    elif frame.shape[2] == 3:
+        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)
+    return np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGRA2RGBA)).tobytes()
+
+
+def _size_of(frame: np.ndarray) -> tuple[int, int]:
+    return frame.shape[1], frame.shape[0]
+
+
 def save_gif(frames: list[np.ndarray], path: str, delay_ms: int) -> str:
+    from .. import accel
+
     if not frames:
         raise ExportError("cannot write an empty GIF")
-    images = [_to_pil_rgba(frame).convert("P", palette=Image.Palette.ADAPTIVE, colors=255) for frame in frames]
     _ensure_parent(path)
-    images[0].save(
-        path,
-        save_all=True,
-        append_images=images[1:],
-        duration=delay_ms,
-        loop=0,
-        disposal=2,
-        optimize=True,
-    )
+    width, height = _size_of(frames[0])
+    accel.write_gif([_rgba_bytes(frame) for frame in frames], width, height, delay_ms, path)
     return path
 
 
 def save_apng(frames: list[np.ndarray], path: str, delay_ms: int) -> str:
+    from .. import accel
+
     if not frames:
         raise ExportError("cannot write an empty APNG")
-    images = [_to_pil_rgba(frame) for frame in frames]
     _ensure_parent(path)
-    images[0].save(
-        path,
-        format="PNG",
-        save_all=True,
-        append_images=images[1:],
-        duration=delay_ms,
-        loop=0,
-        optimize=True,
-    )
+    width, height = _size_of(frames[0])
+    accel.write_apng([_rgba_bytes(frame) for frame in frames], width, height, delay_ms, path)
     return path
 
 

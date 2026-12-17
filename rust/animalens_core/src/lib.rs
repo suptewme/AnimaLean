@@ -3,9 +3,13 @@
 //! The Python layer keeps the UI and orchestration; decoding, packing,
 //! quantisation and hashing live here and release the GIL while working.
 
+mod compose;
+mod detect;
+mod encode;
 mod hash;
 mod image;
 mod palette;
+mod polish;
 mod sprite;
 mod trim;
 
@@ -22,5 +26,15 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(image::resize_rgba, module)?)?;
     module.add_function(wrap_pyfunction!(image::montage_rgba, module)?)?;
     module.add_function(wrap_pyfunction!(trim::alpha_bounds, module)?)?;
+    module.add_function(wrap_pyfunction!(polish::clean_alpha, module)?)?;
+    module.add_function(wrap_pyfunction!(polish::flatten_rgba, module)?)?;
+    module.add_function(wrap_pyfunction!(polish::pad_rgba, module)?)?;
+    module.add_function(wrap_pyfunction!(detect::sniff_bytes, module)?)?;
+    module.add_function(wrap_pyfunction!(detect::parse_version, module)?)?;
+    module.add_function(wrap_pyfunction!(detect::version_is_newer, module)?)?;
+    module.add_function(wrap_pyfunction!(compose::grid_rgba, module)?)?;
+    module.add_function(wrap_pyfunction!(compose::index_plane, module)?)?;
+    module.add_function(wrap_pyfunction!(encode::write_gif, module)?)?;
+    module.add_function(wrap_pyfunction!(encode::write_apng, module)?)?;
     Ok(())
 }

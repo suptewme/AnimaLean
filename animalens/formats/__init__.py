@@ -2,7 +2,6 @@
 
 from .exports_meta import (
     AnimationMeta,
-    build_android,
     build_angular,
     build_css,
     build_godot,
@@ -12,7 +11,6 @@ from .exports_meta import (
     build_react,
     build_sprite_json,
     build_svelte,
-    build_swift,
     build_unity,
     build_vue,
     encode_png_data_uri,
@@ -23,7 +21,6 @@ from .exports_meta import (
 
 __all__ = [
     "AnimationMeta",
-    "build_android",
     "build_angular",
     "build_css",
     "build_godot",
@@ -33,7 +30,6 @@ __all__ = [
     "build_react",
     "build_sprite_json",
     "build_svelte",
-    "build_swift",
     "build_unity",
     "build_vue",
     "encode_png_data_uri",

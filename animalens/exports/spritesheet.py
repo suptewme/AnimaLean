@@ -21,26 +21,34 @@ def build_sheet(
     *,
     background: tuple[int, int, int, int] = (0, 0, 0, 0),
 ) -> np.ndarray:
-    """Compose ``frames`` into one RGBA array using ``layout``."""
+    """Compose ``frames`` into one RGBA array using ``layout`` (native grid)."""
+    from .. import accel
+
     sheet_w, sheet_h = layout.sheet_size
     if not valid_sheet_size(sheet_w, sheet_h):
         raise ValueError(f"sprite sheet {sheet_w}×{sheet_h} exceeds the safety limit")
-    sheet = np.zeros((sheet_h, sheet_w, 4), dtype=np.uint8)
-    sheet[:, :] = background
-    for frame, (x, y) in zip(frames, layout.offsets(), strict=False):
-        tile = _resize_tile(frame, layout.frame_width, layout.frame_height)
-        sheet[y : y + tile.shape[0], x : x + tile.shape[1]] = tile
-    return sheet
+    tiles = [_tile_to_rgba(frame, layout.frame_width, layout.frame_height) for frame in frames]
+    canvas = accel.grid_rgba(
+        [tile.tobytes() for tile in tiles],
+        layout.frame_width,
+        layout.frame_height,
+        layout.columns,
+        layout.rows,
+        background,
+    )
+    sheet = np.frombuffer(canvas, dtype=np.uint8).reshape(sheet_h, sheet_w, 4)
+    return cv2.cvtColor(sheet, cv2.COLOR_RGBA2BGRA)
 
 
-def _resize_tile(frame: np.ndarray, width: int, height: int) -> np.ndarray:
+def _tile_to_rgba(frame: np.ndarray, width: int, height: int) -> np.ndarray:
+    """Resize and convert one frame to exactly ``width × height`` RGBA."""
     if frame.ndim == 2:
         frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGRA)
     elif frame.shape[2] == 3:
         frame = cv2.cvtColor(frame, cv2.COLOR_BGR2BGRA)
-    if frame.shape[0] == height and frame.shape[1] == width:
-        return frame
-    return cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+    if frame.shape[0] != height or frame.shape[1] != width:
+        frame = cv2.resize(frame, (width, height), interpolation=cv2.INTER_AREA)
+    return np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGRA2RGBA))
 
 
 def save_sheet(frames: list[np.ndarray], path: str, layout: GridLayout, *, palette_size: int | None = None) -> str:
@@ -77,14 +85,24 @@ def manual_sheet(frames: list[np.ndarray], columns: int, rows: int, tile_w: int,
 
 def dominant_colours(frames: list[np.ndarray], limit: int = 10) -> list[str]:
     """Return up to ``limit`` hex colours ordered by frequency across all frames."""
-    frequency: dict[tuple[int, int, int], int] = {}
+    from collections import Counter
+
+    from .. import accel
+
+    frequency: Counter[tuple[int, int, int]] = Counter()
     for frame in frames:
         rgb = frame[:, :, ::-1] if frame.ndim == 3 and frame.shape[2] >= 3 else frame
-        rgb = rgb[:, :, :3].astype(np.uint8).reshape(-1, 3)
-        quantised = (rgb // 32) * 32
-        colours, counts = np.unique(quantised, axis=0, return_counts=True)
-        for colour, count in zip(colours.tolist(), counts.tolist(), strict=False):
-            key = (colour[0], colour[1], colour[2])
-            frequency[key] = frequency.get(key, 0) + count
-    top = sorted(frequency.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+        rgb = np.ascontiguousarray(rgb[:, :, :3], dtype=np.uint8)
+        quantised = accel.index_plane(rgb.tobytes(), rgb.shape[1], rgb.shape[0], _COARSE_PALETTE)
+        candidates, counts = np.unique(np.frombuffer(quantised, np.uint8), return_counts=True)
+        for index, count in zip(candidates.tolist(), counts.tolist(), strict=False):
+            frequency[_COARSE_PALETTE[index]] += count
+    top = frequency.most_common(limit)
     return ["#{:02x}{:02x}{:02x}".format(*colour) for colour, _ in top]
+
+
+def _coarse_palette() -> list[tuple[int, int, int]]:
+    return [(r, g, b) for r in range(16, 256, 32) for g in range(16, 256, 32) for b in range(16, 256, 32)]
+
+
+_COARSE_PALETTE = _coarse_palette()

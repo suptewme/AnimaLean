@@ -87,8 +87,7 @@ fn median_cut(histogram: Vec<(Rgb, u64)>, colours: usize) -> Vec<Rgb> {
         .collect()
 }
 
-fn nearest(palette: &[Rgb], colour: Rgb) -> u8 {
-    let mut best = 0u8;
+fn nearest(palette: &[Rgb], colour: Rgb) -> u8 {    let mut best = 0u8;
     let mut best_distance = u32::MAX;
     for (index, candidate) in palette.iter().enumerate() {
         let dr = candidate.0 as i32 - colour.0 as i32;
@@ -101,6 +100,58 @@ fn nearest(palette: &[Rgb], colour: Rgb) -> u8 {
         }
     }
     best
+}
+
+/// Quantise one RGBA frame for GIF: returns indices and a 256-entry RGB palette.
+///
+/// The first slot stays transparent so the frames composite cleanly; when
+/// `transparent` is false the slot is filled with the dominant colour.
+pub(crate) fn index_frame(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    colours: usize,
+    transparent: bool,
+) -> (Vec<u8>, Vec<u8>) {
+    let mut histogram: HashMap<Rgb, u64> = HashMap::with_capacity(rgba.len() / 4);
+    for pixel in rgba.chunks_exact(4) {
+        if pixel[3] < 8 {
+            continue;
+        }
+        *histogram
+            .entry(Rgb(pixel[2], pixel[1], pixel[0]))
+            .or_insert(0) += 1;
+    }
+    let slots = colours.saturating_sub(1).clamp(2, 255);
+    let entries: Vec<(Rgb, u64)> = histogram.into_iter().collect();
+    let mut palette = if entries.is_empty() {
+        vec![Rgb(0, 0, 0)]
+    } else {
+        median_cut(entries, slots)
+    };
+    // Slot zero is the transparency entry; opaque colours start at one.
+    palette.insert(0, Rgb(0, 0, 0));
+    if !transparent {
+        let last = palette.len() - 1;
+        palette.swap(0, last.max(1).min(last));
+    }
+
+    let mut indices = Vec::with_capacity(width * height);
+    for pixel in rgba.chunks_exact(4) {
+        if pixel[3] < 8 {
+            indices.push(0);
+            continue;
+        }
+        indices.push(nearest(&palette, Rgb(pixel[2], pixel[1], pixel[0])).max(1));
+    }
+
+    let mut table = vec![0u8; 256 * 3];
+    for (index, colour) in palette.iter().enumerate() {
+        table[index * 3] = colour.0;
+        table[index * 3 + 1] = colour.1;
+        table[index * 3 + 2] = colour.2;
+    }
+    (indices, table)
 }
 
 /// Quantise an RGB buffer, returning `(index_bytes, palette_bytes)`.
