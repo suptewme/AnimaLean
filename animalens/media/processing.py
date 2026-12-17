@@ -17,10 +17,13 @@ def ensure_bgra(frame: np.ndarray) -> np.ndarray:
 
 
 def _to_rgba(frame: np.ndarray) -> np.ndarray:
-    return np.ascontiguousarray(ensure_bgra(frame)[:, :, [2, 1, 0, 3]])
+    """BGR(A) frame → RGBA buffer; buffers cross the kernel in that order."""
+    bgra = ensure_bgra(frame)
+    return np.ascontiguousarray(bgra[:, :, [2, 1, 0, 3]])
 
 
 def _from_rgba(data: bytes, width: int, height: int) -> np.ndarray:
+    """Kernel RGBA output → BGR(A) frame."""
     rgba = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4)
     return np.ascontiguousarray(rgba[:, :, [2, 1, 0, 3]])
 
@@ -38,12 +41,25 @@ def letterbox(frame: np.ndarray, width: int, height: int) -> np.ndarray:
     if h == 0 or w == 0:
         return np.zeros((height, width, 4), dtype=np.uint8)
     scale = min(width / w, height / h)
-    new_w, new_h = max(1, round(w * scale)), max(1, round(h * scale))
-    resized = _to_rgba(_resize_bgra(frame, new_w, new_h))
-    x0 = (width - new_w) // 2
-    y0 = (height - new_h) // 2
-    canvas = np.frombuffer(accel.pad_rgba(resized.tobytes(), new_w, new_h, 0, y0, x0), dtype=np.uint8)
-    return _from_rgba(canvas.tobytes(), width, height)
+    tile = _resize_bgra(frame, max(1, round(w * scale)), max(1, round(h * scale)))
+    return _compose_on_canvas(tile, width, height)
+
+
+def _compose_on_canvas(tile: np.ndarray, width: int, height: int) -> np.ndarray:
+    """Centre ``tile`` on a transparent canvas, clipping any overflow."""
+    tile_height, tile_width = tile.shape[:2]
+    x0 = (width - tile_width) // 2
+    y0 = (height - tile_height) // 2
+    canvas = np.zeros((height, width, 4), dtype=np.uint8)
+    dst_x0, dst_y0 = max(0, x0), max(0, y0)
+    src_x0, src_y0 = max(0, -x0), max(0, -y0)
+    columns = min(tile_width - src_x0, width - dst_x0)
+    rows = min(tile_height - src_y0, height - dst_y0)
+    if columns > 0 and rows > 0:
+        canvas[dst_y0 : dst_y0 + rows, dst_x0 : dst_x0 + columns] = tile[
+            src_y0 : src_y0 + rows, src_x0 : src_x0 + columns
+        ]
+    return canvas
 
 
 def fit_frame(frame: np.ndarray, width: int, height: int, mode: str = "contain") -> np.ndarray:
