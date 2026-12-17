@@ -81,7 +81,7 @@ def save_webp(frames: list[np.ndarray], path: str, delay_ms: int, quality: int =
     return path
 
 
-def save_video(frames: list[np.ndarray], path: str, fps: float) -> str:
+def save_video(frames: list[np.ndarray], path: str, fps: float, audio_from: str | None = None) -> str:
     if not frames:
         raise ExportError("cannot write an empty video")
     height, width = frames[0].shape[:2]
@@ -96,4 +96,30 @@ def save_video(frames: list[np.ndarray], path: str, fps: float) -> str:
             writer.write(frame)
     finally:
         writer.release()
+    if audio_from:
+        _copy_audio(audio_from, path)
     return path
+
+
+def _copy_audio(source: str, target: str) -> None:
+    """Best-effort remux of ``source`` audio into ``target`` when ffmpeg exists."""
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        return
+    import subprocess
+
+    temporary = target + ".mux.mp4"
+    try:
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        subprocess.run(  # noqa: S603 - fixed binary, validated paths
+            [ffmpeg, "-y", "-i", target, "-i", source, "-c:v", "copy", "-c:a", "aac", "-shortest", temporary],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=600,
+        )
+        os.replace(temporary, target)
+    except Exception:  # noqa: BLE001 - audio is optional
+        if os.path.exists(temporary):
+            os.remove(temporary)

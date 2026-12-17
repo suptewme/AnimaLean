@@ -75,6 +75,7 @@ class AnimaLeanApp(BASE_WINDOW):
             "fit": ctk.StringVar(value="contain"),
             "trim_start": ctk.IntVar(value=0),
             "trim_end": ctk.IntVar(value=0),
+            "background": ctk.StringVar(value=""),
         }
         self.i18n = Translator()
         self.theme = Theme()
@@ -229,14 +230,25 @@ class AnimaLeanApp(BASE_WINDOW):
         self.fit_menu.set("contain")
         self.fit_menu.grid(row=7, column=1, sticky="ew", padx=8, pady=6)
 
+        ctk.CTkLabel(right, text=self.t("field.background")).grid(row=8, column=0, sticky="w", padx=(12, 8), pady=6)
+        background_row = ctk.CTkFrame(right, fg_color="transparent")
+        background_row.grid(row=8, column=1, sticky="ew", padx=8, pady=6)
+        background_row.grid_columnconfigure(0, weight=1)
+        self.background_entry = ctk.CTkEntry(background_row, textvariable=self.vars["background"])
+        self.background_entry.grid(row=0, column=0, sticky="ew")
+        ctk.CTkButton(background_row, text="...", width=32, command=self._pick_background).grid(
+            row=0, column=1, padx=(4, 0)
+        )
+        ctk.CTkButton(background_row, text="#", width=32, command=self._pick_colour).grid(row=0, column=2, padx=(4, 0))
+
         self.profile_label = ctk.CTkLabel(right, text=self.t("status.no_file"), anchor="w", justify="left")
-        self.profile_label.grid(row=8, column=0, columnspan=2, sticky="ew", padx=12, pady=(12, 4))
+        self.profile_label.grid(row=9, column=0, columnspan=2, sticky="ew", padx=12, pady=(12, 4))
 
         self.compat_label = ctk.CTkLabel(right, text="", anchor="w", justify="left", wraplength=380)
-        self.compat_label.grid(row=9, column=0, columnspan=2, sticky="ew", padx=12)
+        self.compat_label.grid(row=10, column=0, columnspan=2, sticky="ew", padx=12)
 
         actions = ctk.CTkFrame(right, fg_color="transparent")
-        actions.grid(row=10, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
+        actions.grid(row=11, column=0, columnspan=2, sticky="ew", padx=12, pady=12)
         actions.grid_columnconfigure(0, weight=1)
         self.run_btn = ctk.CTkButton(actions, text=self.t("action.convert"), height=44, command=self.start_conversion)
         self.run_btn.grid(row=0, column=0, sticky="ew")
@@ -442,6 +454,11 @@ class AnimaLeanApp(BASE_WINDOW):
         image_output = next(
             (p for p in produced if Path(p).suffix.lower() in {".png", ".webp", ".gif", ".jpg", ".jpeg", ".bmp"}), None
         )
+        if image_output is None:
+            image_output = next(
+                (p for p in produced if Path(p).suffix.lower() in {".mp4", ".avi", ".mov", ".mkv"}),
+                None,
+            )
         if image_output:
             self._load_preview(image_output)
 
@@ -468,7 +485,22 @@ class AnimaLeanApp(BASE_WINDOW):
             delay_ms=max(10, int(self.vars["delay"].get())),
             quality=self.vars["quality"].get(),
             fit=self.vars["fit"].get(),
+            background=self.vars["background"].get() or None,
         )
+
+    def _pick_background(self) -> None:
+        path = filedialog.askopenfilename(title=self.t("field.background"))
+        if path:
+            self.vars["background"].set(path)
+            self._refresh_preview_after_trim()
+
+    def _pick_colour(self) -> None:
+        from tkinter import colorchooser
+
+        _rgb, code = colorchooser.askcolor(initialcolor="#ffffff", title=self.t("field.background"))
+        if code:
+            self.vars["background"].set(code)
+            self._refresh_preview_after_trim()
 
     def _on_fit_change(self, mode: str) -> None:
         self.vars["fit"].set(mode)
@@ -683,6 +715,7 @@ class AnimaLeanApp(BASE_WINDOW):
             "fit": "contain",
             "trim_start": 0,
             "trim_end": 0,
+            "background": "",
         }
         for key, value in defaults.items():
             self.vars[key].set(value)
@@ -712,6 +745,7 @@ class AnimaLeanApp(BASE_WINDOW):
             "fit",
             "trim_start",
             "trim_end",
+            "background",
         ):
             if key in saved and saved[key] is not None:
                 try:

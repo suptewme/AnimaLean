@@ -87,6 +87,7 @@ _STRINGS: dict[str, dict[str, str]] = {
     "status.no_output": {"ru": "Папка вывода ещё не создана", "en": "The output folder does not exist yet"},
     "field.notify": {"ru": "Звук", "en": "Sound"},
     "field.fit": {"ru": "Вписывание", "en": "Fit"},
+    "field.background": {"ru": "Фон (#цвет / файл)", "en": "Background (#colour / file)"},
     "action.crop": {"ru": "Кадрировать по содержимому", "en": "Crop to content"},
     "crop.done": {
         "ru": "Рамка: {left},{top} — {right},{bottom}",

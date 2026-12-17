@@ -20,6 +20,7 @@ from ..formats import (
     write_json,
     write_lottie,
 )
+from ..media.background import apply_background
 from ..media.frames import Frames, decode_frames
 from ..media.processing import fit_frame, normalise_fps
 
@@ -82,6 +83,7 @@ def convert_file(
 
     frames, delay = _timed_frames(decoded, settings)
     frames = [fit_frame(frame, settings.frame_size, settings.frame_size, settings.fit.value) for frame in frames]
+    frames = apply_background(frames, settings.background)
     layout = sheet_for(frames, settings.frame_size, settings.frame_size)
     meta = AnimationMeta(
         name=name,
@@ -142,7 +144,8 @@ def convert_file(
     elif target == "webp":
         result.add(save_webp(frames, os.path.join(output_dir, f"{name}.webp"), delay))
     elif target == "mp4":
-        result.add(save_video(frames, os.path.join(output_dir, f"{name}.mp4"), 1000.0 / delay))
+        source_audio = source if settings.preserve_audio else None
+        result.add(save_video(frames, os.path.join(output_dir, f"{name}.mp4"), 1000.0 / delay, audio_from=source_audio))
 
     return result
 

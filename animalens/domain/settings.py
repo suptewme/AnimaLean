@@ -40,6 +40,7 @@ class ExportSettings:
     palette_size: int | None = None
     seed: int | None = None
     fit: Fit = Fit.CONTAIN
+    background: str | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.quality, str):
@@ -88,6 +89,7 @@ class ExportSettings:
             "palette_size": self.palette_size,
             "seed": self.seed,
             "fit": self.fit,
+            "background": self.background,
         }
         data.update(changes)
         return ExportSettings(**data)  # type: ignore[arg-type]
@@ -104,6 +106,7 @@ class ExportSettings:
             "palette_size": self.palette_size,
             "seed": self.seed,
             "fit": self.fit.value,
+            "background": self.background,
         }
 
     @classmethod
