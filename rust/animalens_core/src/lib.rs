@@ -1,4 +1,4 @@
-//! Native hot paths for AnimaLean.
+﻿//! Native hot paths for AnimaLean.
 //!
 //! The Python layer keeps the UI and orchestration; decoding, packing,
 //! quantisation and hashing live here and release the GIL while working.
@@ -8,6 +8,7 @@ mod detect;
 mod encode;
 mod hash;
 mod image;
+mod matrix;
 mod palette;
 mod payload;
 mod pacing;
@@ -41,6 +42,11 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(pacing::median_delay, module)?)?;
     module.add_function(wrap_pyfunction!(pacing::delay_for_fps, module)?)?;
     module.add_function(wrap_pyfunction!(pacing::sample_step, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::compatibility_reasons, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::plan_grid, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::tile_offsets, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::fit_inside, module)?)?;
+    module.add_function(wrap_pyfunction!(matrix::byte_overflow_message, module)?)?;
     module.add_function(wrap_pyfunction!(compose::grid_rgba, module)?)?;
     module.add_function(wrap_pyfunction!(compose::index_plane, module)?)?;
     module.add_function(wrap_pyfunction!(encode::write_gif, module)?)?;

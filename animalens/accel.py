@@ -364,6 +364,87 @@ def sample_step(total_frames: int, max_frames: int) -> int:
     return max(1, total_frames // max_frames)
 
 
+def tile_offsets(frame_count: int, columns: int, tile_w: int, tile_h: int) -> list[tuple[int, int]]:
+    """Top-left corner of every frame on a sheet with ``columns`` columns."""
+    if _core is not None and hasattr(_core, "tile_offsets"):
+        return [
+            (int(x), int(y)) for x, y in _core.tile_offsets(int(frame_count), int(columns), int(tile_w), int(tile_h))
+        ]
+    if columns <= 0:
+        return []
+    return [((i % columns) * tile_w, (i // columns) * tile_h) for i in range(frame_count)]
+
+
+def plan_grid(frame_count: int, frame_width: int, frame_height: int, max_columns: int = 64) -> tuple[int, int]:
+    """Fewest empty cells first, then the squarest sheet."""
+    if _core is not None and hasattr(_core, "plan_grid"):
+        columns, rows = _core.plan_grid(int(frame_count), int(frame_width), int(frame_height), int(max_columns))
+        return int(columns), int(rows)
+    if frame_count <= 0:
+        raise ValueError("frame_count must be positive")
+    return _py_optimal_grid(frame_count, frame_width, frame_height)
+
+
+def compatibility_reasons(
+    source_kind: str,
+    is_animated: bool,
+    has_alpha: bool,
+    is_vector: bool,
+    requires_animation: bool,
+    allows_still: bool,
+    needs_alpha: bool,
+    accepts_json: bool,
+    rejects_vector_still: bool,
+) -> list[str]:
+    """Why a target cannot be offered for a source; empty when it can."""
+    if _core is not None and hasattr(_core, "compatibility_reasons"):
+        return [
+            str(reason)
+            for reason in _core.compatibility_reasons(
+                source_kind,
+                is_animated,
+                has_alpha,
+                is_vector,
+                requires_animation,
+                allows_still,
+                needs_alpha,
+                accepts_json,
+                rejects_vector_still,
+            )
+        ]
+    reasons: list[str] = []
+    if requires_animation and not is_animated:
+        reasons.append("source is not animated")
+    if not allows_still and source_kind == "static_image" and not is_animated:
+        reasons.append("needs animation")
+    if needs_alpha and not has_alpha and source_kind == "vector":
+        reasons.append("vector sources are rasterised later; alpha depends on background")
+    if is_vector and rejects_vector_still and not is_animated:
+        reasons.append("vector stills should be exported as SVG")
+    if source_kind == "json" and not accepts_json:
+        reasons.append("JSON sources can only be re-exported as JSON")
+    return reasons
+
+
+def fit_inside(width: int, height: int, box_width: int, box_height: int, *, limit_one: bool = True) -> tuple[int, int]:
+    """Largest size that fits the box with the source aspect ratio."""
+    if _core is not None and hasattr(_core, "fit_inside"):
+        w, h = _core.fit_inside(int(width), int(height), int(box_width), int(box_height), bool(limit_one))
+        return int(w), int(h)
+    if width <= 0 or height <= 0:
+        return box_width, box_height
+    scale = min(box_width / width, box_height / height, 1.0 if limit_one else float("inf"))
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
+def byte_overflow_message(size_bytes: int, limit_bytes: int) -> str:
+    """Human-readable overshoot of a hard size limit."""
+    if _core is not None and hasattr(_core, "byte_overflow_message"):
+        return str(_core.byte_overflow_message(int(size_bytes), int(limit_bytes)))
+    overflow = size_bytes / limit_bytes - 1 if limit_bytes else 0.0
+    return f"{size_bytes} bytes exceed the {limit_bytes} byte limit by {overflow:.0%}"
+
+
 def engine_info() -> dict[str, Any]:
     return {
         "native": USING_NATIVE,

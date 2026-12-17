@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .. import accel
 from .errors import AnimaLeanError
 from .settings import ExportSettings, Quality
 
@@ -20,16 +21,12 @@ class PlatformPreset:
 
     def fit(self, width: int, height: int) -> tuple[int, int]:
         """Scale ``width×height`` down so it fits inside the canvas, preserving aspect."""
-        if width <= 0 or height <= 0:
-            return self.max_width, self.max_height
-        scale = min(self.max_width / width, self.max_height / height, 1.0)
-        return max(1, round(width * scale)), max(1, round(height * scale))
+        return accel.fit_inside(width, height, self.max_width, self.max_height, limit_one=True)
 
     def validate_bytes(self, size_bytes: int) -> tuple[bool, str]:
         if size_bytes <= self.max_bytes:
             return True, ""
-        overflow = size_bytes / self.max_bytes - 1
-        return False, f"{size_bytes} bytes exceed the {self.max_bytes} byte limit by {overflow:.0%}"
+        return False, accel.byte_overflow_message(size_bytes, self.max_bytes)
 
 
 PRESETS: dict[str, PlatformPreset] = {

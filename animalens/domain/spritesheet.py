@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import math
 import random
 from dataclasses import dataclass
+
+from .. import accel
+
+MAX_COLUMNS = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,15 +34,7 @@ class GridLayout:
         return w / h if h else 0.0
 
     def offsets(self) -> list[tuple[int, int]]:
-        return [
-            ((i % self.columns) * self.frame_width, (i // self.columns) * self.frame_height)
-            for i in range(self.frame_count)
-        ]
-
-
-def _score(layout: GridLayout) -> tuple[int, float]:
-    # Prefer the fewest empty cells, then the most square aspect ratio.
-    return layout.empty_cells, abs(math.log(layout.aspect_ratio))
+        return accel.tile_offsets(self.frame_count, self.columns, self.frame_width, self.frame_height)
 
 
 def optimal_grid(
@@ -47,27 +42,15 @@ def optimal_grid(
     frame_width: int = 1,
     frame_height: int = 1,
     *,
-    max_columns: int = 64,
+    max_columns: int = MAX_COLUMNS,
 ) -> GridLayout:
-    """Return the ``(cols, rows)`` pair minimising empty cells and aspect skew.
+    """Layout with the fewest empty cells, then the squarest sheet.
 
-    The search is exhaustive over ``cols`` in ``1..min(frame_count, max_columns)``
-    which is cheap even for a few hundred frames and removes the classic
-    "square-root only" bias that leaves whole rows empty.
+    The exhaustive search runs in the kernel, so a few hundred frames cost
+    nothing measurable.
     """
-    if frame_count <= 0:
-        raise ValueError("frame_count must be positive")
-    if frame_width <= 0 or frame_height <= 0:
-        raise ValueError("frame dimensions must be positive")
-
-    best: GridLayout | None = None
-    for cols in range(1, min(frame_count, max_columns) + 1):
-        rows = math.ceil(frame_count / cols)
-        candidate = GridLayout(cols, rows, frame_count, frame_width, frame_height)
-        if best is None or _score(candidate) < _score(best):
-            best = candidate
-    assert best is not None
-    return best
+    columns, rows = accel.plan_grid(frame_count, frame_width, frame_height, max_columns)
+    return GridLayout(columns, rows, frame_count, frame_width, frame_height)
 
 
 def validate_grid(
