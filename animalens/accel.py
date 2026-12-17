@@ -445,6 +445,18 @@ def byte_overflow_message(size_bytes: int, limit_bytes: int) -> str:
     return f"{size_bytes} bytes exceed the {limit_bytes} byte limit by {overflow:.0%}"
 
 
+def clamp_span(start: int, end: int, total: int) -> tuple[int, int]:
+    """Valid ``(start, end)`` with ``end`` exclusive inside ``[0, total]``."""
+    if _core is not None and hasattr(_core, "clamp_span"):
+        begin, stop = _core.clamp_span(int(start), int(end), int(total))
+        return int(begin), int(stop)
+    if total <= 0:
+        return (0, 0)
+    begin = max(0, min(int(start), total - 1))
+    stop = max(begin + 1, min(int(end), total))
+    return begin, stop
+
+
 def engine_info() -> dict[str, Any]:
     return {
         "native": USING_NATIVE,

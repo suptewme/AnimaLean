@@ -102,6 +102,17 @@ pub fn byte_overflow_message(size_bytes: i64, limit_bytes: i64) -> String {
     format!("{size_bytes} bytes exceed the {limit_bytes} byte limit by {:.0}%", overflow * 100.0)
 }
 
+/// Clamp a trim range to `[0, total)`; `end` is exclusive and never empty.
+#[pyfunction]
+pub fn clamp_span(start: i64, end: i64, total: i64) -> (i64, i64) {
+    if total <= 0 {
+        return (0, 0);
+    }
+    let begin = start.clamp(0, total - 1);
+    let stop = end.clamp(begin + 1, total);
+    (begin, stop)
+}
+
 /// Split `frame_count` into one cell per frame on a `columns`-wide grid.
 #[pyfunction]
 pub fn tile_offsets(frame_count: usize, columns: usize, tile_w: usize, tile_h: usize) -> Vec<(usize, usize)> {
