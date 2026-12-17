@@ -19,8 +19,8 @@ produce.
 
 | Input | Output |
 | --- | --- |
-| MP4, MOV, AVI, MKV, WEBM, FLV, TS, M4V, 3GP, OGV | Telegram TGS, Lottie, WebP, GIF, APNG, MP4 |
-| GIF, animated WebP, APNG, PNG, JPEG, BMP, TIFF, HEIC, AVIF | Sprite sheet + JSON, CSS, React, Android, iOS |
+| MP4, MOV, AVI, MKV, WEBM, FLV, TS, M4V, 3GP, OGV | Telegram TGS, Lottie, WebP, GIF, APNG, MP4, AVIF |
+| GIF, animated WebP, APNG, PNG, JPEG, BMP, TIFF, HEIC, AVIF | Sprite sheet + JSON, CSS, HTML, React, Vue, Svelte, Angular, Godot, Unity, SVG |
 | SVG (rasterised), JSON/TGS with embedded base64 | JSON + base64 |
 
 Features:
@@ -32,7 +32,7 @@ Features:
   actually be converted to.
 - **Platform limits** — Telegram TGS is validated at 512×512 and 64 KB gzip
   before it leaves the app.
-- **Content-hash duplicates** — identical copies are detected by SHA-256, not
+- **Content-hash duplicates** — identical copies are detected by BLAKE3, not
   by filename.
 - **Batch and folders** — per-item settings, mirrored folder trees, CLI and CI.
 
@@ -82,7 +82,7 @@ animalens/
 ```
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the layer rules and the
-planned Rust core.
+Rust kernel layout.
 
 ## Development
 
