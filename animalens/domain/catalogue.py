@@ -79,6 +79,12 @@ TARGET_FORMATS: dict[str, TargetFormat] = {
     "android": TargetFormat("android", "Android animation-list", TargetCategory.CODE),
     "ios": TargetFormat("ios", "iOS UIImageView (Swift)", TargetCategory.CODE),
     "react": TargetFormat("react", "React component", TargetCategory.CODE),
+    "vue": TargetFormat("vue", "Vue component", TargetCategory.CODE),
+    "svelte": TargetFormat("svelte", "Svelte component", TargetCategory.CODE),
+    "angular": TargetFormat("angular", "Angular component", TargetCategory.CODE),
+    "html": TargetFormat("html", "Standalone HTML page", TargetCategory.CODE),
+    "godot": TargetFormat("godot", "Godot 4 (GDScript)", TargetCategory.CODE),
+    "unity": TargetFormat("unity", "Unity (C#)", TargetCategory.CODE),
     "webp": TargetFormat("webp", "WebP", TargetCategory.ANIMATION, needs_alpha=True, allows_still=False),
     "json_base64": TargetFormat(
         "json_base64", "JSON + base64 frames", TargetCategory.ANIMATION, requires_animation=True

@@ -10,11 +10,17 @@ from ..exports import save_apng, save_gif, save_sheet, save_video, save_webp, sh
 from ..formats import (
     AnimationMeta,
     build_android,
+    build_angular,
     build_css,
+    build_godot,
+    build_html,
     build_json_base64,
     build_react,
     build_sprite_json,
+    build_svelte,
     build_swift,
+    build_unity,
+    build_vue,
     encode_png_data_uri,
     layout_meta,
     write_json,
@@ -25,7 +31,26 @@ from ..media.frames import Frames, decode_frames
 from ..media.processing import fit_frame, normalise_fps
 
 SUPPORTED_TARGETS = frozenset(
-    {"tgs", "lottie", "spritesheet", "css", "android", "ios", "react", "webp", "json_base64", "gif", "apng", "mp4"}
+    {
+        "tgs",
+        "lottie",
+        "spritesheet",
+        "css",
+        "html",
+        "android",
+        "ios",
+        "react",
+        "vue",
+        "svelte",
+        "angular",
+        "godot",
+        "unity",
+        "webp",
+        "json_base64",
+        "gif",
+        "apng",
+        "mp4",
+    }
 )
 
 
@@ -105,38 +130,54 @@ def convert_file(
     elif target == "json_base64":
         encoded = [encode_png_data_uri(frame) for frame in frames]
         result.add(write_json(build_json_base64(encoded, meta), os.path.join(output_dir, f"{name}_base64.json")))
-    elif target in {"spritesheet", "css", "android", "ios", "react"}:
+    elif target in {
+        "spritesheet",
+        "css",
+        "html",
+        "android",
+        "ios",
+        "react",
+        "vue",
+        "svelte",
+        "angular",
+        "godot",
+        "unity",
+    }:
         sheet_path = os.path.join(output_dir, f"{name}_sprite.png")
         result.add(save_sheet(frames, sheet_path, layout, palette_size=settings.effective_palette_size))
         sheet_meta = layout_meta(meta, layout)
+        image_name = os.path.basename(sheet_path)
+        code_targets = {
+            "css": (".css", build_css),
+            "html": (".html", build_html),
+            "android": (".xml", build_android),
+            "ios": (".swift", build_swift),
+            "react": (".jsx", build_react),
+            "vue": (".vue", build_vue),
+            "svelte": (".svelte", build_svelte),
+            "angular": (".component.ts", build_angular),
+            "godot": (".gd", build_godot),
+            "unity": (".cs", build_unity),
+        }
         if target == "spritesheet":
             result.add(
                 write_json(
-                    build_sprite_json(sheet_meta, os.path.basename(sheet_path)),
+                    build_sprite_json(sheet_meta, image_name),
                     os.path.join(output_dir, f"{name}_data.json"),
                 )
             )
-        elif target == "css":
-            css = build_css(sheet_meta, os.path.basename(sheet_path))
-            css_path = os.path.join(output_dir, f"{name}.css")
-            with open(css_path, "w", encoding="utf-8") as handle:
-                handle.write(css)
-            result.add(css_path)
-        elif target == "android":
-            xml_path = os.path.join(output_dir, f"{name}.xml")
-            with open(xml_path, "w", encoding="utf-8") as handle:
-                handle.write(build_android(sheet_meta))
-            result.add(xml_path)
-        elif target == "ios":
-            swift_path = os.path.join(output_dir, f"{name}.swift")
-            with open(swift_path, "w", encoding="utf-8") as handle:
-                handle.write(build_swift(sheet_meta))
-            result.add(swift_path)
+        elif target in {"android", "ios"}:
+            suffix, builder = code_targets[target]
+            path = os.path.join(output_dir, f"{name}{suffix}")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(builder(sheet_meta, image_name))
+            result.add(path)
         else:
-            jsx_path = os.path.join(output_dir, f"{name}.jsx")
-            with open(jsx_path, "w", encoding="utf-8") as handle:
-                handle.write(build_react(sheet_meta, os.path.basename(sheet_path)))
-            result.add(jsx_path)
+            suffix, builder = code_targets[target]
+            path = os.path.join(output_dir, f"{name}{suffix}")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(builder(sheet_meta, image_name))
+            result.add(path)
     elif target == "gif":
         result.add(save_gif(frames, os.path.join(output_dir, f"{name}.gif"), delay))
     elif target == "apng":
