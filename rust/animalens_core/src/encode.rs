@@ -9,7 +9,104 @@ use pyo3::prelude::*;
 
 use crate::palette as palette_mod;
 
-/// Encode RGBA frames into an animated GIF on disk.
+/// Compose RGBA tiles into a sheet and write it as PNG, optionally quantised.
+///
+/// The grid is built in Rust and handed to the PNG encoder, so Python never
+/// holds a second copy of the sheet.
+#[pyfunction]
+pub fn write_sheet_png(
+    py: Python<'_>,
+    frames: Vec<Vec<u8>>,
+    width: usize,
+    height: usize,
+    columns: usize,
+    rows: usize,
+    path: String,
+    palette_size: usize,
+) -> PyResult<()> {
+    if frames.is_empty() || columns == 0 || rows == 0 {
+        return Err(PyValueError::new_err("write_sheet_png: nothing to place"));
+    }
+    if frames.len() > columns * rows {
+        return Err(PyValueError::new_err("write_sheet_png: grid is too small for the frames"));
+    }
+    let expected = width * height * 4;
+    if frames.iter().any(|frame| frame.len() != expected) {
+        return Err(PyValueError::new_err("write_sheet_png: frame size does not match"));
+    }
+    let sheet_w = width * columns;
+    let sheet_h = height * rows;
+
+    py.allow_threads(|| -> Result<(), String> {
+        let mut sheet = vec![0u8; sheet_w * sheet_h * 4];
+        for (index, frame) in frames.iter().enumerate() {
+            let x0 = (index % columns) * width;
+            let y0 = (index / columns) * height;
+            for line in 0..height {
+                let src = line * width * 4;
+                let dst = ((y0 + line) * sheet_w + x0) * 4;
+                sheet[dst..dst + width * 4].copy_from_slice(&frame[src..src + width * 4]);
+            }
+        }
+
+        let file = std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
+        let writer = std::io::BufWriter::new(file);
+        let mut encoder = png::Encoder::new(writer, sheet_w as u32, sheet_h as u32);
+        encoder.set_depth(png::BitDepth::Eight);
+        if palette_size >= 2 && palette_size <= 256 {
+            let slots = palette_size.min(255);
+            let (indices, table) = palette_mod::index_frame(&sheet, sheet_w, sheet_h, slots, true);
+            encoder.set_color(png::ColorType::Indexed);
+            encoder.set_palette(table);
+            encoder.set_trns(vec![0u8]);
+            let mut out = encoder.write_header().map_err(|e| format!("png: {e}"))?;
+            out.write_image_data(&indices).map_err(|e| format!("png: {e}"))?;
+            out.finish().map_err(|e| format!("png: {e}"))?;
+        } else {
+            encoder.set_color(png::ColorType::Rgba);
+            let mut out = encoder.write_header().map_err(|e| format!("png: {e}"))?;
+            out.write_image_data(&sheet).map_err(|e| format!("png: {e}"))?;
+            out.finish().map_err(|e| format!("png: {e}"))?;
+        }
+        Ok(())
+    })
+    .map_err(PyValueError::new_err)?;
+    Ok(())
+}
+
+/// Encode RGBA pixels as a PNG and wrap it in a base64 data URI.
+#[pyfunction]
+pub fn png_data_uri(
+    py: Python<'_>,
+    rgba: Vec<u8>,
+    width: usize,
+    height: usize,
+) -> PyResult<String> {
+    if width == 0 || height == 0 {
+        return Err(PyValueError::new_err("png_data_uri: empty image"));
+    }
+    if rgba.len() != width * height * 4 {
+        return Err(PyValueError::new_err("png_data_uri: RGBA length does not match"));
+    }
+    let encoded = py
+        .allow_threads(|| -> Result<String, String> {
+            use base64::Engine as _;
+
+            let mut png = Vec::new();
+            let mut encoder = png::Encoder::new(&mut png, width as u32, height as u32);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().map_err(|e| format!("png: {e}"))?;
+            writer.write_image_data(&rgba).map_err(|e| format!("png: {e}"))?;
+            writer.finish().map_err(|e| format!("png: {e}"))?;
+            let data = base64::engine::general_purpose::STANDARD.encode(&png);
+            Ok(format!("data:image/png;base64,{data}"))
+        })
+        .map_err(PyValueError::new_err)?;
+    Ok(encoded)
+}
+
+/// Encode RGBA frames into a looping GIF on disk.
 #[pyfunction]
 pub fn write_gif(
     py: Python<'_>,

@@ -11,6 +11,7 @@ mod image;
 mod palette;
 mod polish;
 mod sprite;
+mod textgen;
 mod trim;
 
 use pyo3::prelude::*;
@@ -35,6 +36,20 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(compose::grid_rgba, module)?)?;
     module.add_function(wrap_pyfunction!(compose::index_plane, module)?)?;
     module.add_function(wrap_pyfunction!(encode::write_gif, module)?)?;
+    module.add_function(wrap_pyfunction!(encode::png_data_uri, module)?)?;
+    module.add_function(wrap_pyfunction!(encode::write_sheet_png, module)?)?;
     module.add_function(wrap_pyfunction!(encode::write_apng, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_css, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_html, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_react, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_vue, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_svelte, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_godot, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_unity, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_angular, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_sprite_json, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_lottie, module)?)?;
+    module.add_function(wrap_pyfunction!(textgen::build_json_base64, module)?)?;
     Ok(())
 }
+

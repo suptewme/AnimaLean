@@ -17,6 +17,7 @@ blake3 = "1.5"
 gif = "0.13"
 png = "0.17"
 flate2 = "1.0"
+base64 = "0.22"
 
 [profile.release]
 lto = true

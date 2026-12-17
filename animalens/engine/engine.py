@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from .. import accel
 from ..domain import ExportSettings, MediaProfile
 from ..exports import (
     save_apng,
@@ -14,7 +15,6 @@ from ..exports import (
     save_svg,
     save_video,
     save_webp,
-    sheet_for,
 )
 from ..formats import (
     AnimationMeta,
@@ -29,7 +29,6 @@ from ..formats import (
     build_unity,
     build_vue,
     encode_png_data_uri,
-    layout_meta,
     write_json,
     write_lottie,
 )
@@ -116,26 +115,26 @@ def convert_file(
     frames, delay = _timed_frames(decoded, settings)
     frames = [fit_frame(frame, settings.frame_size, settings.frame_size, settings.fit.value) for frame in frames]
     frames = apply_background(frames, settings.background)
-    layout = sheet_for(frames, settings.frame_size, settings.frame_size)
+    columns, rows = accel.optimal_grid(len(frames), settings.frame_size, settings.frame_size)
     meta = AnimationMeta(
         name=name,
         frame_count=len(frames),
         width=settings.frame_size,
         height=settings.frame_size,
         delay_ms=delay,
-        columns=layout.columns,
-        rows=layout.rows,
+        columns=columns,
+        rows=rows,
     )
 
     os.makedirs(output_dir, exist_ok=True)
     result = ConversionResult(source=source, target=target, frame_count=len(frames))
 
     if target in {"tgs", "lottie"}:
-        encoded = [encode_png_data_uri(frame) for frame in frames]
+        encoded = [encode_png_data_uri(frame, meta.width, meta.height) for frame in frames]
         ext = ".tgs" if target == "tgs" else ".json"
         result.add(write_lottie(encoded, meta, os.path.join(output_dir, f"{name}{ext}")))
     elif target == "json_base64":
-        encoded = [encode_png_data_uri(frame) for frame in frames]
+        encoded = [encode_png_data_uri(frame, meta.width, meta.height) for frame in frames]
         result.add(write_json(build_json_base64(encoded, meta), os.path.join(output_dir, f"{name}_base64.json")))
     elif target in {
         "spritesheet",
@@ -149,8 +148,8 @@ def convert_file(
         "unity",
     }:
         sheet_path = os.path.join(output_dir, f"{name}_sprite.png")
-        result.add(save_sheet(frames, sheet_path, layout, palette_size=settings.effective_palette_size))
-        sheet_meta = layout_meta(meta, layout)
+        result.add(save_sheet(frames, sheet_path, columns, rows, palette_size=settings.effective_palette_size))
+        sheet_meta = meta
         image_name = os.path.basename(sheet_path)
         code_targets = {
             "css": (".css", build_css),

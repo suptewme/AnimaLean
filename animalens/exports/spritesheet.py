@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from PIL import Image
 
 from ..domain.spritesheet import GridLayout, validate_grid
 
@@ -51,13 +50,23 @@ def _tile_to_rgba(frame: np.ndarray, width: int, height: int) -> np.ndarray:
     return np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGRA2RGBA))
 
 
-def save_sheet(frames: list[np.ndarray], path: str, layout: GridLayout, *, palette_size: int | None = None) -> str:
-    sheet = build_sheet(frames, layout)
-    rgba = cv2.cvtColor(sheet, cv2.COLOR_BGRA2RGBA)
-    image = Image.fromarray(rgba, "RGBA")
-    if palette_size:
-        image = image.quantize(colors=palette_size, method=Image.Quantize.FASTOCTREE)
-    image.save(path, optimize=True, compress_level=9)
+def save_sheet(
+    frames: list[np.ndarray],
+    path: str,
+    columns: int,
+    rows: int,
+    *,
+    palette_size: int | None = None,
+) -> str:
+    """Compose and write the sheet PNG; quantisation happens in the kernel."""
+    from .. import accel
+
+    tile_h, tile_w = frames[0].shape[:2]
+    layout = validate_grid(columns, rows, len(frames), tile_w, tile_h)
+    if not valid_sheet_size(*layout.sheet_size):
+        raise ValueError("sprite sheet exceeds the safety limit")
+    tiles = [_tile_to_rgba(frame, tile_w, tile_h) for frame in frames]
+    accel.write_sheet_png([tile.tobytes() for tile in tiles], tile_w, tile_h, columns, rows, path, palette_size or 0)
     return path
 
 

@@ -233,9 +233,7 @@ def write_apng(frames: list[bytes], width: int, height: int, delay_ms: int, path
     return _py_anim_write(frames, width, height, delay_ms, path, gif=False)
 
 
-def _py_anim_write(
-    frames: list[bytes], width: int, height: int, delay_ms: int, path: str, *, gif: bool
-) -> int:
+def _py_anim_write(frames: list[bytes], width: int, height: int, delay_ms: int, path: str, *, gif: bool) -> int:
     from PIL import Image
 
     if not frames:
@@ -250,6 +248,43 @@ def _py_anim_write(
         loop=0,
     )
     return os.path.getsize(path)
+
+
+def write_sheet_png(
+    frames: list[bytes],
+    width: int,
+    height: int,
+    columns: int,
+    rows: int,
+    path: str,
+    palette_size: int = 0,
+) -> str:
+    """Compose RGBA tiles into a grid and write the sheet PNG."""
+    if _core is not None and hasattr(_core, "write_sheet_png"):
+        _core.write_sheet_png(frames, width, height, columns, rows, path, palette_size)
+        return path
+    from PIL import Image
+
+    canvas = grid_rgba(frames, width, height, columns, rows)
+    image = Image.frombytes("RGBA", (width * columns, height * rows), canvas)
+    if palette_size:
+        image = image.quantize(colors=palette_size)
+    image.save(path, optimize=True)
+    return path
+
+
+def png_data_uri(rgba: bytes, width: int, height: int) -> str:
+    """``data:image/png;base64,...`` for a raw RGBA buffer."""
+    if _core is not None and hasattr(_core, "png_data_uri"):
+        return str(_core.png_data_uri(rgba, width, height))
+    import base64
+    import io
+
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.frombytes("RGBA", (width, height), rgba).save(buffer, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def engine_info() -> dict[str, Any]:
@@ -309,9 +344,7 @@ def clean_alpha(rgba: bytes, width: int, height: int) -> bytes:
     return bytes(out)
 
 
-def flatten_rgba(
-    frames: list[bytes], width: int, height: int, colour: tuple[int, int, int]
-) -> list[bytes]:
+def flatten_rgba(frames: list[bytes], width: int, height: int, colour: tuple[int, int, int]) -> list[bytes]:
     """Composite RGBA frames over an RGB background, alpha forced to 255."""
     if _core is not None and hasattr(_core, "flatten_rgba"):
         red, green, blue = colour
