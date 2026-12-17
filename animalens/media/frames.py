@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
+from .. import accel
 from ..domain import DecodeError, MediaProfile, SourceType
 from .base64_extract import extract_first_image
 from .sniff import read_head, sniff
@@ -123,7 +124,7 @@ def _video_frames(path: str, max_frames: int) -> Frames:
     try:
         if not capture.isOpened():
             raise DecodeError(f"cannot open video {path}")
-        step = max(1, profile.frame_count // max_frames) if profile.frame_count else 1
+        step = accel.sample_step(profile.frame_count, max_frames)
         index = 0
         while len(frames) < max_frames:
             ok, frame = capture.read()
@@ -131,13 +132,13 @@ def _video_frames(path: str, max_frames: int) -> Frames:
                 break
             if index % step == 0:
                 frames.append(frame)
-                delays.append(int(round(1000.0 / (profile.fps or 20.0))))
+                delays.append(accel.delay_for_fps(profile.fps, 50))
             index += 1
     finally:
         capture.release()
     if not frames:
         raise DecodeError(f"no decodable frames in {path}")
-    delay = int(np.median(delays)) if delays else 50
+    delay = accel.median_delay(delays, 50)
     return Frames(frames=frames, delay_ms=delay, source_type=SourceType.VIDEO)
 
 
@@ -156,7 +157,7 @@ def _image_frames(path: str, max_frames: int) -> Frames:
         raise DecodeError(f"image has no decodable frames: {path}")
     return Frames(
         frames=frames,
-        delay_ms=int(np.median(delays)),
+        delay_ms=accel.median_delay(delays, 50),
         has_alpha=True,
         source_type=SourceType.ANIMATED_IMAGE if len(frames) > 1 else SourceType.STATIC_IMAGE,
     )

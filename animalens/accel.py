@@ -287,6 +287,83 @@ def png_data_uri(rgba: bytes, width: int, height: int) -> str:
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
+def extract_base64_images(text: bytes, limit: int = 64) -> list[tuple[str, int, bytes]]:
+    """``(kind, offset, data)`` for every embedded image in a JSON blob."""
+    if _core is not None and hasattr(_core, "extract_base64_images"):
+        return [
+            (str(kind), int(offset), bytes(data)) for kind, offset, data in _core.extract_base64_images(text, limit)
+        ]
+    return _py_base64_images(text, limit)
+
+
+def extract_first_base64_image(text: bytes) -> tuple[str, int, bytes] | None:
+    if _core is not None and hasattr(_core, "extract_first_base64_image"):
+        found = _core.extract_first_base64_image(text)
+        if found is None:
+            return None
+        kind, offset, data = found
+        return str(kind), int(offset), bytes(data)
+    found = _py_base64_images(text, 1)
+    return found[0] if found else None
+
+
+def _py_base64_images(text: bytes, limit: int) -> list[tuple[str, int, bytes]]:
+    import base64
+    import re
+
+    pattern = re.compile(rb"[A-Za-z0-9+/]{64,}")
+    out: list[tuple[str, int, bytes]] = []
+    for match in pattern.finditer(text):
+        run = match.group(0)
+        pad = (-len(run)) % 4
+        try:
+            raw = base64.b64decode(run + b"=" * pad)
+        except ValueError:
+            continue
+        kind = sniff_bytes(raw)
+        if kind in {"png", "jpeg", "gif", "webp"}:
+            out.append((kind, match.start(), raw))
+            if len(out) >= limit:
+                break
+    return out
+
+
+def even_indices(total: int, count: int) -> list[int]:
+    """Evenly spaced frame indices including both ends."""
+    if _core is not None and hasattr(_core, "even_indices"):
+        return [int(i) for i in _core.even_indices(total, count)]
+    if total <= 0:
+        raise ValueError("even_indices: empty source")
+    if count <= 0 or total == 1:
+        return [0] * max(0, count)
+    return [round(i * (total - 1) / (count - 1)) for i in range(count)]
+
+
+def median_delay(delays: list[int], fallback: int = 50) -> int:
+    if _core is not None and hasattr(_core, "median_delay"):
+        return int(_core.median_delay([int(d) for d in delays], int(fallback)))
+    if not delays:
+        return fallback
+    ordered = sorted(delays)
+    return int(ordered[len(ordered) // 2])
+
+
+def delay_for_fps(fps: float, fallback: int = 50) -> int:
+    if _core is not None and hasattr(_core, "delay_for_fps"):
+        return int(_core.delay_for_fps(float(fps), int(fallback)))
+    if fps <= 0:
+        return max(1, fallback)
+    return max(1, round(1000.0 / fps))
+
+
+def sample_step(total_frames: int, max_frames: int) -> int:
+    if _core is not None and hasattr(_core, "sample_step"):
+        return int(_core.sample_step(int(total_frames), int(max_frames)))
+    if total_frames <= 0 or max_frames <= 0:
+        return 1
+    return max(1, total_frames // max_frames)
+
+
 def engine_info() -> dict[str, Any]:
     return {
         "native": USING_NATIVE,

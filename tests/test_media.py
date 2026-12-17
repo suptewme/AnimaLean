@@ -1,6 +1,7 @@
 import base64
 import json
 
+from animalens import accel
 from animalens.media.base64_extract import extract_images
 from animalens.media.sniff import sniff
 
@@ -43,6 +44,14 @@ def test_extract_ignores_garbage(tmp_path):
     path = tmp_path / "empty.json"
     path.write_text("{}", encoding="utf-8")
     assert extract_images(str(path)) == []
+
+
+def test_extract_first_image_from_lottie(tmp_path):
+    doc = {"assets": [{"p": f"data:image/png;base64,{PNG}"}]}
+    path = tmp_path / "lottie.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    found = accel.extract_first_base64_image(path.read_bytes())
+    assert found is not None and found[0] == "png"
 
 
 def test_extract_missing_file(tmp_path):
