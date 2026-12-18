@@ -189,6 +189,22 @@ def pad_rgba(rgba: bytes, width: int, height: int, pad: int, top: int, left: int
     return bytes(_core.pad_rgba(rgba, width, height, pad, top, left))
 
 
+def encode_rgba(rgba: bytes, width: int, height: int, has_alpha: bool) -> str:
+    """Base64 PNG data URI; opaque frames are written as three channels."""
+    return str(_core.encode_rgba(rgba, width, height, has_alpha))
+
+
+def svg_document(
+    frames: list[tuple[bytes, int, int]],
+    width: int,
+    height: int,
+    delay_ms: int,
+    animated: bool,
+) -> str:
+    """An SVG that embeds each frame as a PNG, cycled with SMIL when animated."""
+    return str(_core.svg_document(frames, width, height, delay_ms, animated))
+
+
 # --- files ---------------------------------------------------------------
 
 

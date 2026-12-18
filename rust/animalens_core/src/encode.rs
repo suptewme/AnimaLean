@@ -153,6 +153,74 @@ pub fn compression_steps(
     vec![(64, 12, 100, true)]
 }
 
+/// RGBA buffer as base64 PNG, written with three channels when `has_alpha` is false.
+#[pyfunction]
+pub fn encode_rgba(
+    py: Python<'_>,
+    rgba: Vec<u8>,
+    width: usize,
+    height: usize,
+    has_alpha: bool,
+) -> PyResult<String> {
+    let encoded = py.allow_threads(|| crate::png::encode(&rgba, width, height, has_alpha));
+    let bytes = encoded.map_err(PyValueError::new_err)?;
+    use base64::Engine as _;
+    Ok(base64::engine::general_purpose::STANDARD
+        .encode(bytes)
+        .to_string())
+}
+
+/// Build an SVG document with every frame inlined as a PNG data URI.
+///
+/// Each entry is `(rgba, width, height)`; frames are placed at the document
+/// origin and cycled through their `visibility` attribute when `animated`.
+#[pyfunction]
+pub fn svg_document(
+    py: Python<'_>,
+    frames: Vec<(Vec<u8>, usize, usize)>,
+    width: usize,
+    height: usize,
+    delay_ms: usize,
+    animated: bool,
+) -> PyResult<String> {
+    if frames.is_empty() || width == 0 || height == 0 {
+        return Err(PyValueError::new_err("svg_document: empty animation"));
+    }
+    py.allow_threads(|| -> Result<String, String> {
+        use base64::Engine as _;
+        let engine = base64::engine::general_purpose::STANDARD;
+        let total = (frames.len() * delay_ms.max(1)).max(1);
+        let step = delay_ms.max(1);
+        let mut body = String::new();
+        for (index, (rgba, frame_w, frame_h)) in frames.iter().enumerate() {
+            let png = crate::png::encode(rgba, *frame_w, *frame_h, false)?;
+            let uri = engine.encode(png);
+            if !animated || frames.len() == 1 {
+                body.push_str(&format!(
+                    "  <image xlink:href=\"data:image/png;base64,{uri}\" width=\"{width}\" height=\"{height}\" />\n"
+                ));
+                continue;
+            }
+            let hole = index as f64 / frames.len() as f64;
+            let values = if index == 0 {
+                "visible;hidden;visible"
+            } else {
+                "hidden;visible;hidden"
+            };
+            body.push_str(&format!(
+                "  <image xlink:href=\"data:image/png;base64,{uri}\" width=\"{width}\" height=\"{height}\" visibility=\"{:.6}\">\n    <animate attributeName=\"visibility\" values=\"{values}\" keyTimes=\"0;{:.6};{:.6}\" dur=\"{total}ms\" repeatCount=\"indefinite\" />\n  </image>\n",
+                 if index == 0 { 1.0 } else { 0.0 },
+                hole,
+                (hole + step as f64 / total as f64).min(1.0),
+            ));
+        }
+        Ok(format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">\n{body}</svg>\n"
+        ))
+    })
+    .map_err(PyValueError::new_err)
+}
+
 /// Encode RGBA frames into a looping GIF on disk.
 #[pyfunction]
 pub fn write_gif(

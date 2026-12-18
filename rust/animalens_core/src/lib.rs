@@ -60,6 +60,8 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(encode::write_gif, module)?)?;
     module.add_function(wrap_pyfunction!(encode::png_data_uri, module)?)?;
     module.add_function(wrap_pyfunction!(encode::encode_rgba_png, module)?)?;
+    module.add_function(wrap_pyfunction!(encode::encode_rgba, module)?)?;
+    module.add_function(wrap_pyfunction!(encode::svg_document, module)?)?;
     module.add_function(wrap_pyfunction!(encode::compression_steps, module)?)?;
     module.add_function(wrap_pyfunction!(encode::write_sheet_png, module)?)?;
     module.add_function(wrap_pyfunction!(encode::write_apng, module)?)?;
