@@ -61,7 +61,7 @@ def encode_png_data_uri(frame: object, width: int, height: int) -> str:
     A frame is 64x64 by default and very compressible, so the kernel's own
     flate writer is faster than handing the picture to a general codec.
     """
-    return accel.png_data_uri(bytes(frame), width, height)
+    return accel.png_data_uri_codec(bytes(frame), width, height)
 
 
 def _image_or_default(image_name: str) -> str:
