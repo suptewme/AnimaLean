@@ -36,6 +36,19 @@ from ..media.background import apply_background
 from ..media.frames import Frames, decode_frames
 from ..media.processing import fit_frame, normalise_fps
 
+LOTTIE_TARGETS = frozenset({"tgs", "lottie"})
+SHEET_TARGETS = frozenset({"spritesheet", "css", "html", "react", "vue", "svelte", "angular", "godot", "unity"})
+CODE_TARGETS = {
+    "css": (".css", build_css),
+    "html": (".html", build_html),
+    "react": (".jsx", build_react),
+    "vue": (".vue", build_vue),
+    "svelte": (".svelte", build_svelte),
+    "angular": (".component.ts", build_angular),
+    "godot": (".gd", build_godot),
+    "unity": (".cs", build_unity),
+}
+
 SUPPORTED_TARGETS = frozenset(
     {
         "tgs",
@@ -129,64 +142,44 @@ def convert_file(
     os.makedirs(output_dir, exist_ok=True)
     result = ConversionResult(source=source, target=target, frame_count=len(frames))
 
-    if target in {"tgs", "lottie"}:
+    def output(suffix: str) -> str:
+        return os.path.join(output_dir, f"{name}{suffix}")
+
+    if target in LOTTIE_TARGETS:
         encoded = [encode_png_data_uri(frame, meta.width, meta.height) for frame in frames]
-        ext = ".tgs" if target == "tgs" else ".json"
-        result.add(write_lottie(encoded, meta, os.path.join(output_dir, f"{name}{ext}")))
-    elif target == "json_base64":
+        suffix = ".tgs" if target == "tgs" else ".json"
+        result.add(write_lottie(encoded, meta, output(suffix)))
+        return result
+    if target == "json_base64":
         encoded = [encode_png_data_uri(frame, meta.width, meta.height) for frame in frames]
-        result.add(write_json(build_json_base64(encoded, meta), os.path.join(output_dir, f"{name}_base64.json")))
-    elif target in {
-        "spritesheet",
-        "css",
-        "html",
-        "react",
-        "vue",
-        "svelte",
-        "angular",
-        "godot",
-        "unity",
-    }:
-        sheet_path = os.path.join(output_dir, f"{name}_sprite.png")
+        result.add(write_json(build_json_base64(encoded, meta), output("_base64.json")))
+        return result
+    if target in SHEET_TARGETS:
+        sheet_path = output("_sprite.png")
         result.add(save_sheet(frames, sheet_path, columns, rows, palette_size=settings.effective_palette_size))
-        sheet_meta = meta
-        image_name = os.path.basename(sheet_path)
-        code_targets = {
-            "css": (".css", build_css),
-            "html": (".html", build_html),
-            "react": (".jsx", build_react),
-            "vue": (".vue", build_vue),
-            "svelte": (".svelte", build_svelte),
-            "angular": (".component.ts", build_angular),
-            "godot": (".gd", build_godot),
-            "unity": (".cs", build_unity),
-        }
+        sheet_name = os.path.basename(sheet_path)
         if target == "spritesheet":
-            result.add(
-                write_json(
-                    build_sprite_json(sheet_meta, image_name),
-                    os.path.join(output_dir, f"{name}_data.json"),
-                )
-            )
-        else:
-            suffix, builder = code_targets[target]
-            path = os.path.join(output_dir, f"{name}{suffix}")
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write(builder(sheet_meta, image_name))
-            result.add(path)
-    elif target == "gif":
-        result.add(save_gif(frames, os.path.join(output_dir, f"{name}.gif"), delay))
+            result.add(write_json(build_sprite_json(meta, sheet_name), output("_data.json")))
+            return result
+        suffix, builder = CODE_TARGETS[target]
+        path = output(suffix)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(builder(meta, sheet_name))
+        result.add(path)
+        return result
+    if target == "gif":
+        result.add(save_gif(frames, output(".gif"), delay))
     elif target == "apng":
-        result.add(save_apng(frames, os.path.join(output_dir, f"{name}.png"), delay))
+        result.add(save_apng(frames, output(".png"), delay))
     elif target == "webp":
-        result.add(save_webp(frames, os.path.join(output_dir, f"{name}.webp"), delay))
+        result.add(save_webp(frames, output(".webp"), delay))
     elif target == "svg":
-        result.add(save_svg(frames, os.path.join(output_dir, f"{name}.svg"), delay))
+        result.add(save_svg(frames, output(".svg"), delay))
     elif target == "avif":
-        result.add(save_avif(frames, os.path.join(output_dir, f"{name}.avif"), delay))
+        result.add(save_avif(frames, output(".avif"), delay))
     elif target == "mp4":
-        source_audio = source if settings.preserve_audio else None
-        result.add(save_video(frames, os.path.join(output_dir, f"{name}.mp4"), 1000.0 / delay, audio_from=source_audio))
+        audio = source if settings.preserve_audio else None
+        result.add(save_video(frames, output(".mp4"), 1000.0 / delay, audio_from=audio))
 
     return result
 
