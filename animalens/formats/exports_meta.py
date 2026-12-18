@@ -56,7 +56,11 @@ def _write_atomic(path: str, payload: bytes | str, *, gzip_output: bool = False)
 
 
 def encode_png_data_uri(frame: object, width: int, height: int) -> str:
-    """PNG data URI for a raw RGBA buffer (alpha preserved)."""
+    """PNG data URI for a raw RGBA buffer (alpha preserved).
+
+    A frame is 64x64 by default and very compressible, so the kernel's own
+    flate writer is faster than handing the picture to a general codec.
+    """
     return accel.png_data_uri(bytes(frame), width, height)
 
 

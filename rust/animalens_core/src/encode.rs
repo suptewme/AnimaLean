@@ -9,6 +9,18 @@ use pyo3::prelude::*;
 
 use crate::palette as palette_mod;
 
+/// RGBA buffer as a PNG data URI written by `png::encode_rgba`.
+#[pyfunction]
+pub fn encode_rgba_png(py: Python<'_>, rgba: Vec<u8>, width: usize, height: usize) -> PyResult<String> {
+    let encoded = py.allow_threads(|| crate::png::encode_rgba(&rgba, width, height));
+    let bytes = encoded.map_err(PyValueError::new_err)?;
+    use base64::Engine as _;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
 /// Compose RGBA tiles into a sheet and write it as PNG, optionally quantised.
 ///
 /// The grid is built in Rust and handed to the PNG encoder, so Python never
@@ -76,34 +88,14 @@ pub fn write_sheet_png(
 
 /// Encode RGBA pixels as a PNG and wrap it in a base64 data URI.
 #[pyfunction]
-pub fn png_data_uri(
-    py: Python<'_>,
-    rgba: Vec<u8>,
-    width: usize,
-    height: usize,
-) -> PyResult<String> {
-    if width == 0 || height == 0 {
-        return Err(PyValueError::new_err("png_data_uri: empty image"));
-    }
-    if rgba.len() != width * height * 4 {
-        return Err(PyValueError::new_err("png_data_uri: RGBA length does not match"));
-    }
-    let encoded = py
-        .allow_threads(|| -> Result<String, String> {
-            use base64::Engine as _;
-
-            let mut png = Vec::new();
-            let mut encoder = png::Encoder::new(&mut png, width as u32, height as u32);
-            encoder.set_color(png::ColorType::Rgba);
-            encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder.write_header().map_err(|e| format!("png: {e}"))?;
-            writer.write_image_data(&rgba).map_err(|e| format!("png: {e}"))?;
-            writer.finish().map_err(|e| format!("png: {e}"))?;
-            let data = base64::engine::general_purpose::STANDARD.encode(&png);
-            Ok(format!("data:image/png;base64,{data}"))
-        })
-        .map_err(PyValueError::new_err)?;
-    Ok(encoded)
+pub fn png_data_uri(py: Python<'_>, rgba: Vec<u8>, width: usize, height: usize) -> PyResult<String> {
+    let encoded = py.allow_threads(|| crate::png::encode_rgba(&rgba, width, height));
+    let bytes = encoded.map_err(PyValueError::new_err)?;
+    use base64::Engine as _;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
 }
 
 /// Encode RGBA frames into a looping GIF on disk.

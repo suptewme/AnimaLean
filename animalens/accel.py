@@ -203,6 +203,16 @@ def write_sheet_png(
 
 
 def png_data_uri(rgba: bytes, width: int, height: int) -> str:
+    """RGBA buffer as a PNG data URI driven by the in-process writer.
+
+    Frames are small and mostly flat, so the zlib writer below beats a general
+    image codec by a wide margin on speed and lands the same bytes.
+    """
+    return str(_core.encode_rgba_png(rgba, width, height))
+
+
+def png_data_uri_codec(rgba: bytes, width: int, height: int) -> str:
+    """The same URI through the general `png` crate; kept for odd cases."""
     return str(_core.png_data_uri(rgba, width, height))
 
 
@@ -296,6 +306,7 @@ __all__ = [
     "parse_version",
     "plan_grid",
     "png_data_uri",
+    "png_data_uri_codec",
     "quantise_rgb",
     "resize_rgba",
     "sample_step",
