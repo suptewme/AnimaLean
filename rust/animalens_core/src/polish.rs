@@ -98,24 +98,27 @@ pub fn pad_rgba(
 ) -> PyResult<Py<PyBytes>> {
     let data = rgba.as_bytes();
     check(width, height, data.len(), "pad_rgba")?;
-    // The frame may sit anywhere inside the padded canvas, or partly outside
-    // it (centred crops), so the destination rectangle is clipped first.
     let out_width = width + pad * 2;
     let out_height = height + pad * 2;
     let metadata = py.allow_threads(move || {
         let mut out = vec![0u8; out_width * out_height * 4];
-        let src_x0 = left.min(out_width);
-        let src_y0 = top.min(out_height);
-        if src_y0 >= height {
-            return out;
-        }
-        // Only the part of the frame that lands inside the canvas is copied.
-        let columns = width.saturating_sub(src_x0).min(out_width - src_x0);
-        let rows = (height - src_y0).min(out_height - src_y0);
-        for row in 0..rows {
-            let dst = ((src_y0 + row) * out_width + src_x0) * 4;
-            let start = (row * width + src_x0) * 4;
-            out[dst..dst + columns * 4].copy_from_slice(&data[start..start + columns * 4]);
+        // The frame may sit anywhere inside the canvas, or partly outside it
+        // (a centre crop), so only the overlapping rectangle is copied. Both
+        // offsets are >= 0 here, so the frame never moves up or left.
+        for row in 0..height {
+            let y = top + row;
+            if y >= out_height {
+                break;
+            }
+            for column in 0..width {
+                let x = left + column;
+                if x >= out_width {
+                    break;
+                }
+                let src = (row * width + column) * 4;
+                let dst = (y * out_width + x) * 4;
+                out[dst..dst + 4].copy_from_slice(&data[src..src + 4]);
+            }
         }
         out
     });
