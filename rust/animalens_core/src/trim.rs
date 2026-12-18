@@ -21,7 +21,12 @@ fn opacity(pixel: &[u8]) -> u8 {
 /// Returns `(min_x, min_y, max_x, max_y)` with exclusive maxima, or an empty
 /// box when the frames are fully transparent.
 #[pyfunction]
-pub fn alpha_bounds(py: Python<'_>, frames: Vec<Bound<'_, PyBytes>>, width: usize, height: usize) -> PyResult<(usize, usize, usize, usize)> {
+pub fn alpha_bounds(
+    py: Python<'_>,
+    frames: Vec<Bound<'_, PyBytes>>,
+    width: usize,
+    height: usize,
+) -> PyResult<(usize, usize, usize, usize)> {
     if width == 0 || height == 0 {
         return Err(PyValueError::new_err("alpha_bounds: empty image"));
     }

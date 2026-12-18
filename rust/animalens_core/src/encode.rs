@@ -11,7 +11,12 @@ use crate::palette as palette_mod;
 
 /// RGBA buffer as a PNG data URI written by `png::encode_rgba`.
 #[pyfunction]
-pub fn encode_rgba_png(py: Python<'_>, rgba: Vec<u8>, width: usize, height: usize) -> PyResult<String> {
+pub fn encode_rgba_png(
+    py: Python<'_>,
+    rgba: Vec<u8>,
+    width: usize,
+    height: usize,
+) -> PyResult<String> {
     let encoded = py.allow_threads(|| crate::png::encode_rgba(&rgba, width, height));
     let bytes = encoded.map_err(PyValueError::new_err)?;
     use base64::Engine as _;
@@ -40,11 +45,15 @@ pub fn write_sheet_png(
         return Err(PyValueError::new_err("write_sheet_png: nothing to place"));
     }
     if frames.len() > columns * rows {
-        return Err(PyValueError::new_err("write_sheet_png: grid is too small for the frames"));
+        return Err(PyValueError::new_err(
+            "write_sheet_png: grid is too small for the frames",
+        ));
     }
     let expected = width * height * 4;
     if frames.iter().any(|frame| frame.len() != expected) {
-        return Err(PyValueError::new_err("write_sheet_png: frame size does not match"));
+        return Err(PyValueError::new_err(
+            "write_sheet_png: frame size does not match",
+        ));
     }
     let sheet_w = width * columns;
     let sheet_h = height * rows;
@@ -61,25 +70,37 @@ pub fn write_sheet_png(
             }
         }
 
-        let file = std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
+        let file =
+            std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
         let writer = std::io::BufWriter::new(file);
-        let mut encoder = png::Encoder::new(writer, sheet_w as u32, sheet_h as u32);
-        encoder.set_depth(png::BitDepth::Eight);
-        if palette_size >= 2 && palette_size <= 256 {
+        let (color, depth, data, table) = if palette_size >= 2 && palette_size <= 256 {
             let slots = palette_size.min(255);
             let (indices, table) = palette_mod::index_frame(&sheet, sheet_w, sheet_h, slots, true);
-            encoder.set_color(png::ColorType::Indexed);
-            encoder.set_palette(table);
-            encoder.set_trns(vec![0u8]);
-            let mut out = encoder.write_header().map_err(|e| format!("png: {e}"))?;
-            out.write_image_data(&indices).map_err(|e| format!("png: {e}"))?;
-            out.finish().map_err(|e| format!("png: {e}"))?;
+            (
+                png::ColorType::Indexed,
+                png::BitDepth::Eight,
+                indices,
+                table,
+            )
         } else {
-            encoder.set_color(png::ColorType::Rgba);
-            let mut out = encoder.write_header().map_err(|e| format!("png: {e}"))?;
-            out.write_image_data(&sheet).map_err(|e| format!("png: {e}"))?;
-            out.finish().map_err(|e| format!("png: {e}"))?;
+            (
+                png::ColorType::Rgba,
+                png::BitDepth::Eight,
+                sheet,
+                Vec::new(),
+            )
+        };
+        let mut encoder = png::Encoder::new(writer, sheet_w as u32, sheet_h as u32);
+        encoder.set_depth(depth);
+        encoder.set_color(color);
+        if color == png::ColorType::Indexed {
+            encoder.set_palette(&table);
+            encoder.set_trns(vec![0u8]);
         }
+        let mut out = encoder.write_header().map_err(|e| format!("png: {e}"))?;
+        out.write_image_data(&data)
+            .map_err(|e| format!("png: {e}"))?;
+        out.finish().map_err(|e| format!("png: {e}"))?;
         Ok(())
     })
     .map_err(PyValueError::new_err)?;
@@ -88,7 +109,12 @@ pub fn write_sheet_png(
 
 /// Encode RGBA pixels as a PNG and wrap it in a base64 data URI.
 #[pyfunction]
-pub fn png_data_uri(py: Python<'_>, rgba: Vec<u8>, width: usize, height: usize) -> PyResult<String> {
+pub fn png_data_uri(
+    py: Python<'_>,
+    rgba: Vec<u8>,
+    width: usize,
+    height: usize,
+) -> PyResult<String> {
     let encoded = py.allow_threads(|| crate::png::encode_rgba(&rgba, width, height));
     let bytes = encoded.map_err(PyValueError::new_err)?;
     use base64::Engine as _;
@@ -118,7 +144,9 @@ pub fn write_gif(
     let expected = width * height * 4;
     for frame in &frames {
         if frame.len() != expected {
-            return Err(PyValueError::new_err("write_gif: frame size does not match"));
+            return Err(PyValueError::new_err(
+                "write_gif: frame size does not match",
+            ));
         }
     }
     // GIF delays are counted in centiseconds.
@@ -129,25 +157,42 @@ pub fn write_gif(
         .allow_threads(|| -> Result<usize, String> {
             use gif::{Encoder, Frame, Repeat};
 
-            let (first_indices, first_palette) = palette_mod::index_frame(&frames[0], width, height, colours, true);
-            let file = std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
-            let mut encoder = Encoder::new(std::io::BufWriter::new(file), width as u16, height as u16, &first_palette)
-                .map_err(|e| format!("gif: {e}"))?;
-            encoder.set_repeat(Repeat::Infinite).map_err(|e| format!("gif repeat: {e}"))?;
+            let (first_indices, first_palette) =
+                palette_mod::index_frame(&frames[0], width, height, colours, true);
+            let file =
+                std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
+            let mut encoder = Encoder::new(
+                std::io::BufWriter::new(file),
+                width as u16,
+                height as u16,
+                &first_palette,
+            )
+            .map_err(|e| format!("gif: {e}"))?;
+            encoder
+                .set_repeat(Repeat::Infinite)
+                .map_err(|e| format!("gif repeat: {e}"))?;
 
             // Frames share the global palette so the colours never flicker.
             for (index, rgba) in frames.iter().enumerate() {
-                let indices = if index == 0 { first_indices.clone() } else { palette_mod::index_frame(rgba, width, height, colours, true).0 };
+                let indices = if index == 0 {
+                    first_indices.clone()
+                } else {
+                    palette_mod::index_frame(rgba, width, height, colours, true).0
+                };
                 let mut frame = Frame::default();
                 frame.width = width as u16;
                 frame.height = height as u16;
                 frame.delay = delay;
                 frame.transparent = Some(0);
                 frame.buffer = std::borrow::Cow::Owned(indices);
-                encoder.write_frame(&frame).map_err(|e| format!("gif frame: {e}"))?;
+                encoder
+                    .write_frame(&frame)
+                    .map_err(|e| format!("gif frame: {e}"))?;
             }
             drop(encoder);
-            Ok(std::fs::metadata(&path).map(|m| m.len() as usize).unwrap_or(0))
+            Ok(std::fs::metadata(&path)
+                .map(|m| m.len() as usize)
+                .unwrap_or(0))
         })
         .map_err(PyValueError::new_err)?;
 
@@ -173,7 +218,9 @@ pub fn write_apng(
     let expected = width * height * 4;
     for frame in &frames {
         if frame.len() != expected {
-            return Err(PyValueError::new_err("write_apng: frame size does not match"));
+            return Err(PyValueError::new_err(
+                "write_apng: frame size does not match",
+            ));
         }
     }
     let numerator = (delay_ms.max(10) / 10).clamp(1, 65535) as u16;
@@ -182,14 +229,17 @@ pub fn write_apng(
         .allow_threads(|| -> Result<usize, String> {
             use std::io::BufWriter;
 
-            let file = std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
+            let file =
+                std::fs::File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
             let mut encoder = png::Encoder::new(BufWriter::new(file), width as u32, height as u32);
             encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
             encoder
                 .set_animated(frames.len() as u32, 0)
                 .map_err(|e| format!("apng: {e}"))?;
-            let mut writer = encoder.write_header().map_err(|e| format!("apng header: {e}"))?;
+            let mut writer = encoder
+                .write_header()
+                .map_err(|e| format!("apng header: {e}"))?;
             for rgba in &frames {
                 writer
                     .set_frame_delay(numerator, 100)
@@ -199,7 +249,9 @@ pub fn write_apng(
                     .map_err(|e| format!("apng frame: {e}"))?;
             }
             writer.finish().map_err(|e| format!("apng finish: {e}"))?;
-            Ok(std::fs::metadata(&path).map(|m| m.len() as usize).unwrap_or(0))
+            Ok(std::fs::metadata(&path)
+                .map(|m| m.len() as usize)
+                .unwrap_or(0))
         })
         .map_err(PyValueError::new_err)?;
 

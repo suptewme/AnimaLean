@@ -24,7 +24,12 @@ fn check(width: usize, height: usize, data_len: usize, what: &str) -> PyResult<(
 /// Forget the colour of fully transparent pixels so PNG and GIF encoders can
 /// merge identical cells. Returns a fresh buffer.
 #[pyfunction]
-pub fn clean_alpha(py: Python<'_>, rgba: Bound<'_, PyBytes>, width: usize, height: usize) -> PyResult<Py<PyBytes>> {
+pub fn clean_alpha(
+    py: Python<'_>,
+    rgba: Bound<'_, PyBytes>,
+    width: usize,
+    height: usize,
+) -> PyResult<Py<PyBytes>> {
     let data = rgba.as_bytes();
     check(width, height, data.len(), "clean_alpha")?;
     let out = py.allow_threads(|| {
@@ -82,7 +87,10 @@ pub fn flatten_rgba(
             .collect()
     });
 
-    Ok(out.iter().map(|frame| PyBytes::new_bound(py, frame).unbind()).collect())
+    Ok(out
+        .iter()
+        .map(|frame| PyBytes::new_bound(py, frame).unbind())
+        .collect())
 }
 
 /// Place a frame on a larger transparent canvas at `(left, top)`.

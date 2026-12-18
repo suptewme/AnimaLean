@@ -31,7 +31,8 @@ pub fn compatibility_reasons(
         reasons.push("needs animation".to_string());
     }
     if target_needs_alpha && !has_alpha && source_kind == "vector" {
-        reasons.push("vector sources are rasterised later; alpha depends on background".to_string());
+        reasons
+            .push("vector sources are rasterised later; alpha depends on background".to_string());
     }
     if is_vector && target_rejects_vector_still && !is_animated {
         reasons.push("vector stills should be exported as SVG".to_string());
@@ -76,7 +77,13 @@ pub fn plan_grid(
 
 /// Largest `(w, h)` with the source aspect that fits the box.
 #[pyfunction]
-pub fn fit_inside(width: i64, height: i64, box_width: i64, box_height: i64, limit_one: bool) -> (i64, i64) {
+pub fn fit_inside(
+    width: i64,
+    height: i64,
+    box_width: i64,
+    box_height: i64,
+    limit_one: bool,
+) -> (i64, i64) {
     if width <= 0 || height <= 0 {
         return (box_width, box_height);
     }
@@ -99,7 +106,10 @@ pub fn byte_overflow_message(size_bytes: i64, limit_bytes: i64) -> String {
     } else {
         0.0
     };
-    format!("{size_bytes} bytes exceed the {limit_bytes} byte limit by {:.0}%", overflow * 100.0)
+    format!(
+        "{size_bytes} bytes exceed the {limit_bytes} byte limit by {:.0}%",
+        overflow * 100.0
+    )
 }
 
 /// Clamp a trim range to `[0, total)`; `end` is exclusive and never empty.
@@ -160,12 +170,20 @@ pub fn fps_step(delays: Vec<i64>, target_fps: i64) -> (usize, i64) {
     if source_fps <= target_fps as f64 {
         return (1, delay);
     }
-    ((source_fps / target_fps as f64).round().max(1.0) as usize, delay)
+    (
+        (source_fps / target_fps as f64).round().max(1.0) as usize,
+        delay,
+    )
 }
 
 /// Split `frame_count` into one cell per frame on a `columns`-wide grid.
 #[pyfunction]
-pub fn tile_offsets(frame_count: usize, columns: usize, tile_w: usize, tile_h: usize) -> Vec<(usize, usize)> {
+pub fn tile_offsets(
+    frame_count: usize,
+    columns: usize,
+    tile_w: usize,
+    tile_h: usize,
+) -> Vec<(usize, usize)> {
     if columns == 0 {
         return Vec::new();
     }

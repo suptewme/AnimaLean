@@ -90,10 +90,14 @@ pub fn index_plane(
         return Err(PyValueError::new_err("index_plane: empty image"));
     }
     if data.len() != width * height * 4 {
-        return Err(PyValueError::new_err("index_plane: RGBA length does not match"));
+        return Err(PyValueError::new_err(
+            "index_plane: RGBA length does not match",
+        ));
     }
     if palette.is_empty() || palette.len() > 256 {
-        return Err(PyValueError::new_err("index_plane: palette must hold 1..256 colours"));
+        return Err(PyValueError::new_err(
+            "index_plane: palette must hold 1..256 colours",
+        ));
     }
     // Build a coarse 5-bit lookup: 32³ entries, nearest palette entry wins.
     let mut lut = vec![0u8; 32 * 32 * 32];
@@ -129,15 +133,14 @@ pub fn index_plane(
                     *slot = 0;
                     continue;
                 }
-                let key = ((pixel[2] as usize) >> 3) * 1024 + ((pixel[1] as usize) >> 3) * 32 + ((pixel[0] as usize) >> 3);
+                let key = ((pixel[2] as usize) >> 3) * 1024
+                    + ((pixel[1] as usize) >> 3) * 32
+                    + ((pixel[0] as usize) >> 3);
                 *slot = lut[key];
             }
         });
         out
     });
 
-    Ok((
-        PyBytes::new_bound(py, &indices).unbind(),
-        palette,
-    ))
+    Ok((PyBytes::new_bound(py, &indices).unbind(), palette))
 }

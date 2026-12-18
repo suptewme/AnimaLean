@@ -72,11 +72,16 @@ pub fn sniff_bytes(head: Vec<u8>) -> &'static str {
         return "ogg";
     }
 
-    let start = bytes.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(bytes.len());
+    let start = bytes
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(bytes.len());
     let stripped = &bytes[start..];
     let window = &stripped[..stripped.len().min(512)];
     let lowered: Vec<u8> = window.to_ascii_lowercase();
-    if (stripped.starts_with(b"<svg") || stripped.starts_with(b"<?xml") || stripped.starts_with(b"<!--"))
+    if (stripped.starts_with(b"<svg")
+        || stripped.starts_with(b"<?xml")
+        || stripped.starts_with(b"<!--"))
         && lowered.windows(4).any(|w| w == b"<svg")
     {
         return "svg";

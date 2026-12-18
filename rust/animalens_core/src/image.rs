@@ -35,10 +35,14 @@ pub fn resize_rgba(
     let data = rgba.as_bytes();
     validate(width, height, data.len(), "resize_rgba")?;
     if out_width == 0 || out_height == 0 {
-        return Err(PyValueError::new_err("resize_rgba: target size must be positive"));
+        return Err(PyValueError::new_err(
+            "resize_rgba: target size must be positive",
+        ));
     }
     if out_width.saturating_mul(out_height) > 1 << 26 {
-        return Err(PyValueError::new_err("resize_rgba: target image is too large"));
+        return Err(PyValueError::new_err(
+            "resize_rgba: target image is too large",
+        ));
     }
 
     let output = py.allow_threads(|| {
@@ -76,7 +80,9 @@ pub fn montage_rgba(
     rows: usize,
 ) -> PyResult<(Py<PyBytes>, usize, usize)> {
     if columns == 0 || rows == 0 {
-        return Err(PyValueError::new_err("montage_rgba: grid must be non-empty"));
+        return Err(PyValueError::new_err(
+            "montage_rgba: grid must be non-empty",
+        ));
     }
     if frames.is_empty() {
         return Err(PyValueError::new_err("montage_rgba: no frames supplied"));

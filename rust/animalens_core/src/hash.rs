@@ -32,10 +32,5 @@ pub fn blake3_hex(py: Python<'_>, path: &str) -> PyResult<String> {
 
 #[pyfunction]
 pub fn blake3_hex_many(py: Python<'_>, paths: Vec<String>) -> PyResult<Vec<Option<String>>> {
-    Ok(py.allow_threads(move || {
-        paths
-            .par_iter()
-            .map(|path| hash_path(path).ok())
-            .collect()
-    }))
+    Ok(py.allow_threads(move || paths.par_iter().map(|path| hash_path(path).ok()).collect()))
 }

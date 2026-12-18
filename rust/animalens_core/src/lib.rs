@@ -1,4 +1,4 @@
-﻿//! Native hot paths for AnimaLean.
+//! Native hot paths for AnimaLean.
 //!
 //! The Python layer keeps the UI and orchestration; decoding, packing,
 //! quantisation and hashing live here and release the GIL while working.
@@ -9,10 +9,10 @@ mod encode;
 mod hash;
 mod image;
 mod matrix;
-mod palette;
-mod png;
-mod payload;
 mod pacing;
+mod palette;
+mod payload;
+mod png;
 mod polish;
 mod sprite;
 mod textgen;
@@ -38,7 +38,10 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(detect::parse_version, module)?)?;
     module.add_function(wrap_pyfunction!(detect::version_is_newer, module)?)?;
     module.add_function(wrap_pyfunction!(payload::extract_base64_images, module)?)?;
-    module.add_function(wrap_pyfunction!(payload::extract_first_base64_image, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        payload::extract_first_base64_image,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(pacing::even_indices, module)?)?;
     module.add_function(wrap_pyfunction!(pacing::median_delay, module)?)?;
     module.add_function(wrap_pyfunction!(pacing::delay_for_fps, module)?)?;
@@ -72,4 +75,3 @@ fn animalens_core(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()>
     module.add_function(wrap_pyfunction!(textgen::build_json_base64, module)?)?;
     Ok(())
 }
-

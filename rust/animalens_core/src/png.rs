@@ -5,14 +5,33 @@ use std::io::Write;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 
+const LEVEL: u32 = 9;
+
+const TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            crc = if crc & 1 == 1 {
+                0xEDB8_8320 ^ (crc >> 1)
+            } else {
+                crc >> 1
+            };
+            bit += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+};
+
+/// Standard PNG CRC-32 over `data`.
 fn crc32(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for &byte in data {
-        crc ^= byte as u32;
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
+        crc = TABLE[((crc ^ byte as u32) & 0xFF) as usize] ^ (crc >> 8);
     }
     !crc
 }
@@ -31,8 +50,8 @@ pub fn encode_rgba(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>, 
     if width == 0 || height == 0 {
         return Err("png: empty image".to_string());
     }
-    let stride = width * 4;
-    if rgba.len() != stride * height {
+    let stride = width.checked_mul(4).ok_or("png: size overflow")?;
+    if Some(rgba.len()) != stride.checked_mul(height) {
         return Err("png: buffer length does not match the size".to_string());
     }
     let mut raw = Vec::with_capacity((stride + 1) * height);
@@ -40,12 +59,12 @@ pub fn encode_rgba(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>, 
         raw.push(0);
         raw.extend_from_slice(row);
     }
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::new(6));
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::new(LEVEL));
     encoder.write_all(&raw).map_err(|err| err.to_string())?;
     let zlib = encoder.finish().map_err(|err| err.to_string())?;
 
     let mut out = Vec::with_capacity(zlib.len() + 128);
-    out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    out.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
     let mut header = Vec::with_capacity(13);
     header.extend_from_slice(&(width as u32).to_be_bytes());
     header.extend_from_slice(&(height as u32).to_be_bytes());

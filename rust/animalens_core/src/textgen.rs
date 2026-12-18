@@ -50,7 +50,9 @@ fn sheet(
     rows: usize,
 ) -> PyResult<Sheet> {
     if frames == 0 || columns == 0 || rows == 0 {
-        return Err(PyValueError::new_err("sheet needs frames, columns and rows"));
+        return Err(PyValueError::new_err(
+            "sheet needs frames, columns and rows",
+        ));
     }
     Ok(Sheet {
         name,
@@ -286,7 +288,11 @@ pub fn build_lottie(
     delay_ms: usize,
     images: Vec<String>,
 ) -> String {
-    let fps = if delay_ms == 0 { 20.0 } else { 1000.0 / delay_ms as f64 };
+    let fps = if delay_ms == 0 {
+        20.0
+    } else {
+        1000.0 / delay_ms as f64
+    };
     let mut layers = String::new();
     let mut assets = String::new();
     for (index, frame) in images.iter().enumerate() {
@@ -322,14 +328,26 @@ pub fn build_lottie(
 
 /// Compact JSON for a base64 frame list.
 #[pyfunction]
-pub fn build_json_base64(width: usize, height: usize, delay_ms: usize, images: Vec<String>) -> String {
-    let fps = if delay_ms == 0 { 20.0 } else { 1000.0 / delay_ms as f64 };
+pub fn build_json_base64(
+    width: usize,
+    height: usize,
+    delay_ms: usize,
+    images: Vec<String>,
+) -> String {
+    let fps = if delay_ms == 0 {
+        20.0
+    } else {
+        1000.0 / delay_ms as f64
+    };
     let mut parts = String::new();
     for (index, frame) in images.iter().enumerate() {
         if index > 0 {
             parts.push(',');
         }
-        parts.push_str(&format!("{{\"index\":{index},\"data\":\"{}\"}}", json_escape(frame)));
+        parts.push_str(&format!(
+            "{{\"index\":{index},\"data\":\"{}\"}}",
+            json_escape(frame)
+        ));
     }
     format!(
         "{{\"type\":\"json_base64\",\"width\":{w},\"height\":{h},\"fps\":{fps:.3},\"delayMs\":{delay},\"frames\":[{parts}]}}",

@@ -1,4 +1,4 @@
-﻿//! Pulling embedded images out of JSON payloads.
+//! Pulling embedded images out of JSON payloads.
 //!
 //! Lottie files and TGS stickers carry their frames as data URIs, sometimes
 //! several hundred kilobytes each. Scanning and base64 decoding is a pure byte
@@ -49,7 +49,9 @@ fn decode(candidate: &[u8]) -> Option<Vec<u8>> {
             let pad = (4 - cleaned.len() % 4) % 4;
             let mut padded = cleaned.to_vec();
             padded.extend(std::iter::repeat_n(b'=', pad));
-            base64::engine::general_purpose::STANDARD.decode(&padded).ok()
+            base64::engine::general_purpose::STANDARD
+                .decode(&padded)
+                .ok()
         })
 }
 
@@ -63,7 +65,7 @@ fn is_b64(byte: u8) -> bool {
 fn scan_blocks(text: &[u8], limit: usize) -> Vec<(&'static str, usize, Vec<u8>)> {
     let mut found = Vec::new();
     let mut cursor = 0usize;
-    
+
     while cursor + 4 <= text.len() {
         if !is_b64(text[cursor]) {
             cursor += 1;
@@ -99,7 +101,13 @@ pub fn extract_base64_images(
     let decoded = py.allow_threads(|| scan_blocks(&text, limit.max(1)));
     decoded
         .into_iter()
-        .map(|(kind, offset, data)| (kind.to_string(), offset, PyBytes::new_bound(py, &data).unbind()))
+        .map(|(kind, offset, data)| {
+            (
+                kind.to_string(),
+                offset,
+                PyBytes::new_bound(py, &data).unbind(),
+            )
+        })
         .collect()
 }
 
@@ -111,7 +119,10 @@ pub fn extract_first_base64_image(
 ) -> Option<(String, usize, Py<PyBytes>)> {
     let found = py.allow_threads(|| scan_blocks(&text, 1));
     found.into_iter().next().map(|(kind, offset, data)| {
-        (kind.to_string(), offset, PyBytes::new_bound(py, &data).unbind())
+        (
+            kind.to_string(),
+            offset,
+            PyBytes::new_bound(py, &data).unbind(),
+        )
     })
 }
-

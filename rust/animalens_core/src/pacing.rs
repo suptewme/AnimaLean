@@ -24,7 +24,11 @@ pub fn even_indices(total: usize, count: usize) -> PyResult<Vec<usize>> {
     let last = (count - 1) as f64;
     Ok((0..count)
         .map(|index| {
-            let position = if count == 1 { 0.0 } else { index as f64 * span / last };
+            let position = if count == 1 {
+                0.0
+            } else {
+                index as f64 * span / last
+            };
             (position.round() as usize).min(total - 1)
         })
         .collect())

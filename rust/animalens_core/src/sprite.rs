@@ -60,9 +60,16 @@ pub fn pack_offsets(
         return Err(PyValueError::new_err("columns and rows must be positive"));
     }
     if columns * rows < frame_count {
-        return Err(PyValueError::new_err("grid is too small for the frame count"));
+        return Err(PyValueError::new_err(
+            "grid is too small for the frame count",
+        ));
     }
     Ok((0..frame_count)
-        .map(|index| ((index % columns) * frame_width, (index / columns) * frame_height))
+        .map(|index| {
+            (
+                (index % columns) * frame_width,
+                (index / columns) * frame_height,
+            )
+        })
         .collect())
 }

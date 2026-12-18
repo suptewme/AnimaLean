@@ -87,7 +87,8 @@ fn median_cut(histogram: Vec<(Rgb, u64)>, colours: usize) -> Vec<Rgb> {
         .collect()
 }
 
-fn nearest(palette: &[Rgb], colour: Rgb) -> u8 {    let mut best = 0u8;
+fn nearest(palette: &[Rgb], colour: Rgb) -> u8 {
+    let mut best = 0u8;
     let mut best_distance = u32::MAX;
     for (index, candidate) in palette.iter().enumerate() {
         let dr = candidate.0 as i32 - colour.0 as i32;
@@ -156,10 +157,16 @@ pub(crate) fn index_frame(
 
 /// Quantise an RGB buffer, returning `(index_bytes, palette_bytes)`.
 #[pyfunction]
-pub fn quantise_rows(py: Python<'_>, rgb: Bound<'_, PyBytes>, colours: usize) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
+pub fn quantise_rows(
+    py: Python<'_>,
+    rgb: Bound<'_, PyBytes>,
+    colours: usize,
+) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
     let data = rgb.as_bytes().to_vec();
     if data.len() % 3 != 0 {
-        return Err(PyValueError::new_err("buffer length must be a multiple of 3"));
+        return Err(PyValueError::new_err(
+            "buffer length must be a multiple of 3",
+        ));
     }
     if !(2..=256).contains(&colours) {
         return Err(PyValueError::new_err("colours must be between 2 and 256"));
@@ -185,5 +192,8 @@ pub fn quantise_rows(py: Python<'_>, rgb: Bound<'_, PyBytes>, colours: usize) ->
         (indices, palette_bytes)
     });
 
-    Ok((PyBytes::new_bound(py, &indices).unbind(), PyBytes::new_bound(py, &palette).unbind()))
+    Ok((
+        PyBytes::new_bound(py, &indices).unbind(),
+        PyBytes::new_bound(py, &palette).unbind(),
+    ))
 }
