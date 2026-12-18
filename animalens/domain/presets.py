@@ -79,18 +79,19 @@ def get_preset(key: str) -> PlatformPreset:
 def suggest_compression(preset: PlatformPreset, size_bytes: int) -> ExportSettings:
     """Step quality/FPS/frames down until the estimate plausibly fits the limit."""
     settings = preset.settings
-    attempts = [
-        settings,
-        settings.copy(frame_size=max(64, settings.frame_size // 2)),
-        settings.copy(
-            frame_size=max(64, settings.frame_size // 2), max_frames=max(8, settings.max_frames // 2), delay_ms=66
-        ),
-        settings.copy(frame_size=64, max_frames=12, delay_ms=100, quality=Quality.MINIMAL),
-    ]
-    for candidate in attempts:
-        if size_bytes * (candidate.max_frames / max(1, settings.max_frames)) <= preset.max_bytes:
-            return candidate
-    return attempts[-1]
+    frame_size, max_frames, delay_ms, minimal = accel.compression_steps(
+        settings.frame_size,
+        settings.max_frames,
+        settings.delay_ms,
+        size_bytes,
+        preset.max_bytes,
+    )
+    return settings.copy(
+        frame_size=frame_size,
+        max_frames=max_frames,
+        delay_ms=delay_ms,
+        quality=Quality.MINIMAL if minimal else settings.quality,
+    )
 
 
 @dataclass(frozen=True, slots=True)

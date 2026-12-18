@@ -62,6 +62,17 @@ def clamp_span(start: int, end: int, total: int) -> tuple[int, int]:
     return _core.clamp_span(start, end, total)
 
 
+def compression_steps(
+    frame_size: int,
+    max_frames: int,
+    delay_ms: int,
+    size_bytes: int,
+    max_bytes: int,
+) -> tuple[int, int, int, bool]:
+    """The first step-down from the preset that fits, as ``(size, frames, delay, minimal)``."""
+    return _core.compression_steps(frame_size, max_frames, delay_ms, size_bytes, max_bytes)[0]
+
+
 # --- compatibility -------------------------------------------------------
 
 
@@ -285,6 +296,8 @@ __all__ = [
     "clean_alpha",
     "compatibility_reasons",
     "content_hash",
+    "compatibility_reasons",
+    "compression_steps",
     "content_hashes",
     "delay_for_fps",
     "engine_info",

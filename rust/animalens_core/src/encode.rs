@@ -124,6 +124,35 @@ pub fn png_data_uri(
     ))
 }
 
+/// Pick the step down from `settings` that brings an estimate inside `max_bytes`.
+///
+/// The steps are fixed so the policy is identical regardless of who calls it:
+/// half the frame size, then half the frame count, then a minimal export at
+/// 64 px and 12 frames. The first fit wins; the smallest step is the fallback.
+#[pyfunction]
+pub fn compression_steps(
+    frame_size: i64,
+    max_frames: i64,
+    delay_ms: i64,
+    size_bytes: i64,
+    max_bytes: i64,
+) -> Vec<(i64, i64, i64, bool)> {
+    let frames = max_frames.max(1);
+    let steps = [
+        (frame_size, max_frames, delay_ms, false),
+        ((frame_size / 2).max(64), max_frames, delay_ms, false),
+        ((frame_size / 2).max(64), (max_frames / 2).max(8), 66, false),
+        (64, 12, 100, true),
+    ];
+    for (size, count, delay, minimal) in steps {
+        let scaled = (size_bytes as f64 * (count as f64 / frames as f64)) as i64;
+        if scaled <= max_bytes {
+            return vec![(size, count, delay, minimal)];
+        }
+    }
+    vec![(64, 12, 100, true)]
+}
+
 /// Encode RGBA frames into a looping GIF on disk.
 #[pyfunction]
 pub fn write_gif(
