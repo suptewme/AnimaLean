@@ -85,7 +85,10 @@ pub fn flatten_rgba(
     Ok(out.iter().map(|frame| PyBytes::new_bound(py, frame).unbind()).collect())
 }
 
-/// Place a frame on a larger transparent canvas, keeping the aspect ratio.
+/// Place a frame on a larger transparent canvas at `(left, top)`.
+///
+/// `pad` sets the transparent margin around the canvas; the frame is clipped
+/// to it, so a centre crop that overflows simply loses its edges.
 #[pyfunction]
 pub fn pad_rgba(
     py: Python<'_>,
@@ -100,27 +103,16 @@ pub fn pad_rgba(
     check(width, height, data.len(), "pad_rgba")?;
     let out_width = width + pad * 2;
     let out_height = height + pad * 2;
-    let metadata = py.allow_threads(move || {
+    let out = py.allow_threads(move || {
         let mut out = vec![0u8; out_width * out_height * 4];
-        // The frame may sit anywhere inside the canvas, or partly outside it
-        // (a centre crop), so only the overlapping rectangle is copied. Both
-        // offsets are >= 0 here, so the frame never moves up or left.
-        for row in 0..height {
-            let y = top + row;
-            if y >= out_height {
-                break;
-            }
-            for column in 0..width {
-                let x = left + column;
-                if x >= out_width {
-                    break;
-                }
-                let src = (row * width + column) * 4;
-                let dst = (y * out_width + x) * 4;
-                out[dst..dst + 4].copy_from_slice(&data[src..src + 4]);
-            }
+        let columns = width.min(out_width.saturating_sub(left));
+        let rows = height.min(out_height.saturating_sub(top));
+        for row in 0..rows {
+            let src = row * width * 4;
+            let dst = ((top + row) * out_width + left) * 4;
+            out[dst..dst + columns * 4].copy_from_slice(&data[src..src + columns * 4]);
         }
         out
     });
-    Ok(PyBytes::new_bound(py, &metadata).unbind())
+    Ok(PyBytes::new_bound(py, &out).unbind())
 }
